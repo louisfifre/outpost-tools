@@ -1,7 +1,7 @@
 [package]
 name = "preview"
 description = "The world preview as a native window, grown step by step: step 13 is its shell with static values."
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 publish = false
 license = "GPL-3.0-only"
