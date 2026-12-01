@@ -4,7 +4,8 @@
 mod common;
 
 use common::*;
-use mere_base::{App, Key, Vec2};
+use mere_app::{App, Key};
+use mere_math::Vec2;
 use preview::Mode;
 use serde_json::json;
 
@@ -84,7 +85,7 @@ fn h4_settings_and_the_address() {
     let ids = rig.home().ids().clone();
     assert_eq!(rig.app.ui().focused(), Some(ids.address), "the address has the keyboard");
     for ch in "localhost".chars() {
-        rig.app.event(mere_base::Event::Char { ch });
+        rig.app.event(mere_app::Event::Char { ch });
     }
     rig.key(Key::Enter);
     let body = rig.api.last_body("POST", "/api/settings/exploration").expect("saved");
@@ -375,7 +376,7 @@ fn n3_every_page_draws_in_the_shell() {
         home.open(page.clone());
         let state = preview::PreviewState { mode: Mode::Home, reduce_motion: true, ..preview::PreviewState::default() };
         let (list, _, _) = preview::picture_with_home(mere_ui::Theme::dark(), Vec2::new(1400.0, 940.0), None, state, &mut home);
-        let said: String = list.cmds.iter().filter_map(|c| if let mere_base::Cmd::Text { text, .. } = c { Some(text.as_str()) } else { None }).collect();
+        let said: String = list.cmds.iter().filter_map(|c| if let mere_draw::Cmd::Text { text, .. } = c { Some(text.as_str()) } else { None }).collect();
         match title {
             Some(t) => assert!(said.contains(t), "{page:?} says {t}: {said}"),
             None => assert!(!said.contains("PROFILES") && home.ids().back == mere_ui::Id::ROOT, "{page:?} has no title line"),

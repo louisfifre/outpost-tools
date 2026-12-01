@@ -2,7 +2,10 @@
 //! overlay of facts about the area.
 
 use crate::text;
-use mere_base::{App, Button, Color, DrawList, Event, Gfx, ImageId, Orbit, Rect, Vec2};
+use mere_app::{App, Button, Event, Gfx};
+use mere_draw::{DrawList, ImageId};
+use mere_math::{Color, Rect, Vec2};
+use mere_mesh::Orbit;
 use preview::paint::{View, paint};
 use preview::scene::{self, Level};
 use preview::world::World;
@@ -108,7 +111,7 @@ impl App for Relief {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mere_base::Vec3;
+    use mere_math::Vec3;
     use mere_win32::Renderer;
     use std::f32::consts::FRAC_PI_2;
     use std::path::Path;

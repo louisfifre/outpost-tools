@@ -6,7 +6,8 @@
 
 use std::path::Path;
 
-use mere_base::{App, Event, Rect, Vec2};
+use mere_app::{App, Event};
+use mere_math::{Rect, Vec2};
 use mere_ui::{Id, Theme, Ui};
 use mere_win32::Renderer;
 use preview::paint::View;

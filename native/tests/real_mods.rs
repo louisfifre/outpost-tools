@@ -15,7 +15,8 @@ use launcher::api::mods::{self, canned::Canned};
 use outpost_tools::ORIGIN;
 use outpost_tools::bridge::Backend;
 use outpost_tools::fake::FakeApi;
-use mere_base::{App, Vec2};
+use mere_app::App;
+use mere_math::Vec2;
 use serde_json::{Value, json};
 
 /// What the table knows of a mod: its project (the slug is its id here), the version it is at, the newer one.
@@ -319,7 +320,7 @@ fn typing_searches_modrinth_for_the_profiles_game() {
     rig.frame();
     let before = world.net.requests().iter().filter(|r| r.contains("/search")).count();
     for ch in "map".chars() {
-        rig.app.event(mere_base::Event::Char { ch });
+        rig.app.event(mere_app::Event::Char { ch });
         rig.set_clock(rig.clock + 0.05);
         rig.frame();
     }

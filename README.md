@@ -100,7 +100,11 @@ To try a change of mere-ui before it is tagged, point cargo at a local checkout 
 
 ```toml
 [patch."https://github.com/louisfifre/mere-ui"]
-mere-base = { path = "../mere-ui/crates/mere-base" }
+mere-app = { path = "../mere-ui/crates/mere-app" }
+mere-draw = { path = "../mere-ui/crates/mere-draw" }
+mere-log = { path = "../mere-ui/crates/mere-log" }
+mere-math = { path = "../mere-ui/crates/mere-math" }
+mere-mesh = { path = "../mere-ui/crates/mere-mesh" }
 mere-layout = { path = "../mere-ui/crates/mere-layout" }
 mere-ui = { path = "../mere-ui/crates/mere-ui" }
 mere-win32 = { path = "../mere-ui/crates/mere-win32" }

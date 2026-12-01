@@ -6,7 +6,8 @@ mod common;
 
 use std::path::Path;
 
-use mere_base::{App, Button, Event, Hit, Rect, Vec2, WindowRequest, Edge};
+use mere_app::{App, Button, Event, Hit, WindowRequest, Edge};
+use mere_math::{Rect, Vec2};
 use mere_ui::tokens::{ICON_SQUARE, palette};
 use mere_ui::{Id, TOOL_PAD_L, Theme, Ui};
 use preview::overflow::{ENDS_W, TOGGLE_EDGE};
@@ -109,7 +110,7 @@ fn centre(r: Rect) -> Vec2 {
     Vec2::new(r.x + r.w / 2.0, r.y + r.h / 2.0)
 }
 
-fn rgb(c: mere_base::Color) -> [u8; 3] {
+fn rgb(c: mere_math::Color) -> [u8; 3] {
     [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8)
 }
 
@@ -438,14 +439,14 @@ fn bar_pictures() {
 }
 
 fn says(rig: &Rig, words: &str) -> bool {
-    rig.app.list().cmds.iter().any(|c| matches!(c, mere_base::Cmd::Text { text, .. } if text == words))
+    rig.app.list().cmds.iter().any(|c| matches!(c, mere_draw::Cmd::Text { text, .. } if text == words))
 }
 
 /// B3: the pointer's shape follows what is under it: a hand on a tab, the arrow on the bare shell, a crosshair on
 /// the map, and the sizing arrows only where the window's frame is (an edge of the bar).
 #[test]
 fn b3_the_cursor_follows_what_is_under_the_pointer() {
-    use mere_base::Cursor;
+    use mere_app::Cursor;
     let Some(world) = load() else { return };
     let mut rig = Rig::standard(&world);
     // Biomes: a greyed tab (the loaded world is a coarse one) asks for no hand.
@@ -485,7 +486,7 @@ fn t1_a_tooltip_comes_after_its_delay_and_goes_with_the_pointer() {
     rig.hover(tab);
     rig.app.set_clock(Some(20.6));
     rig.frame();
-    let tips = rig.app.list().cmds.iter().filter(|c| matches!(c, mere_base::Cmd::Text { text, .. } if text == "Relief")).count();
+    let tips = rig.app.list().cmds.iter().filter(|c| matches!(c, mere_draw::Cmd::Text { text, .. } if text == "Relief")).count();
     assert!(tips >= 2, "the tab's own label and the tip that repeats it: {tips}");
     rig.write("tooltip.png");
 }
@@ -601,7 +602,7 @@ fn a4_the_account_sits_before_the_window_buttons() {
         // The preview tool's views take the room first, so its account is whole from a wider window.
         for w in if mode == Mode::Home { [1000, 1400, 1920] } else { [1500, 1700, 1920] } {
             let mut rig = slide_rig(mode, true, Some("PlayerOne"), w, 1.0);
-            let shown: Vec<(String, Vec2)> = rig.app.list().cmds.iter().filter_map(|c| if let mere_base::Cmd::Text { text, at, .. } = c { text.starts_with("Player").then(|| (text.clone(), *at)) } else { None }).collect();
+            let shown: Vec<(String, Vec2)> = rig.app.list().cmds.iter().filter_map(|c| if let mere_draw::Cmd::Text { text, at, .. } = c { text.starts_with("Player").then(|| (text.clone(), *at)) } else { None }).collect();
             assert_eq!(shown.len(), 1, "{mode:?} {w}");
             let (text, at) = &shown[0];
             assert_eq!(text, "PlayerOne", "whole whenever the free space beside the tools holds it: {mode:?} {w}");
@@ -632,7 +633,7 @@ fn a4_the_account_sits_before_the_window_buttons() {
     }
     let long = "A".repeat(40);
     let rig = slide_rig(Mode::Home, true, Some(&long), 600, 1.0);
-    let cut = rig.app.list().cmds.iter().find_map(|c| if let mere_base::Cmd::Text { text, at, .. } = c { (text.ends_with('\u{2026}') && text.starts_with("AAA")).then(|| (text.clone(), *at)) } else { None });
+    let cut = rig.app.list().cmds.iter().find_map(|c| if let mere_draw::Cmd::Text { text, at, .. } = c { (text.ends_with('\u{2026}') && text.starts_with("AAA")).then(|| (text.clone(), *at)) } else { None });
     let (text, at) = cut.expect("a 40 char account does not fit beside the tools at 600 and ends in an ellipsis");
     let strip = rig.rect(rig.app.ids().strip);
     assert!(at.x >= strip.x + strip.w - 0.01, "{} runs into the strip, which ends at {}", at.x, strip.x + strip.w);

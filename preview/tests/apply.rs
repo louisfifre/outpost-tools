@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::{Arc, Mutex};
 
-use mere_base::{App, Event, Key, Launcher, Mods, Vec2};
+use mere_app::{App, Event, Key, Launcher, Mods};
+use mere_math::Vec2;
 use mere_ui::{Id, Theme};
 use mere_win32::{Renderer, SystemLauncher};
 use preview::apply::{Host, Notice, Proc, Refusal, Running, Snapshot};

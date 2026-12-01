@@ -5,7 +5,7 @@
 use std::io;
 use std::path::Path;
 
-use mere_base::observe;
+use mere_log::observe;
 
 use crate::figures::{Figures, KEYS, blocks, json_number, percent, to_fixed1};
 use crate::json::Json;

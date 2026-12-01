@@ -12,7 +12,10 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use mere_base::{Cmd, Color, Cursor, DrawList, Orbit, Rect, Vec2, Weight};
+use mere_app::Cursor;
+use mere_draw::{Cmd, DrawList, Weight};
+use mere_math::{Color, Rect, Vec2};
+use mere_mesh::Orbit;
 use mere_layout::{Align, Dim, Display, Edges, Insets, Justify, Margin, Position, Side, Style, Track, Tracks};
 use mere_ui::{
     ActionLook, FieldLook, FieldOpts, Id, ImmediateRow, ListRow, PartOpts, RowOpts, ScrollOpts, SelectOpts, Slide, SplitOpts, TabLook, TabOpts, TextLook, Theme, Tone, Ui,
@@ -70,7 +73,7 @@ pub fn min_size_px(size: (u32, u32)) -> (u32, u32) {
 pub fn raise_to_min(size: Vec2) -> Vec2 {
     let raised = Vec2::new(size.x.max(MIN_SIZE.0), size.y.max(MIN_SIZE.1));
     if raised != size {
-        mere_base::observe!(Warn, "a window of {}x{} is smaller than the least the layout holds: using {}x{}", size.x, size.y, raised.x, raised.y);
+        mere_log::observe!(Warn, "a window of {}x{} is smaller than the least the layout holds: using {}x{}", size.x, size.y, raised.x, raised.y);
     }
     raised
 }
@@ -979,7 +982,7 @@ fn back_icon() -> &'static Icon {
     static ICON: std::sync::OnceLock<Icon> = std::sync::OnceLock::new();
     ICON.get_or_init(|| {
         Icon::parse(BACK, mere_ui::SMALL_ICON).unwrap_or_else(|e| {
-            mere_base::observe!(Error, "the group's arrow: {e}");
+            mere_log::observe!(Error, "the group's arrow: {e}");
             Icon { grid: mere_ui::SMALL_ICON, figures: Vec::new() }
         })
     })
@@ -1000,8 +1003,8 @@ fn keep_help(ids: &mut ShellIds, help: Option<mere_ui::HelpResp>, open: &mut Opt
 
 /// Escape closes the open help, after an open menu and a focused field have had theirs (they take it first). True
 /// when it did, and the event goes no further.
-pub fn help_escape(s: &mut PreviewState, ui: &Ui, e: &mere_base::Event) -> bool {
-    let escape = matches!(e, mere_base::Event::Key { key: mere_base::Key::Escape, .. });
+pub fn help_escape(s: &mut PreviewState, ui: &Ui, e: &mere_app::Event) -> bool {
+    let escape = matches!(e, mere_app::Event::Key { key: mere_app::Key::Escape, .. });
     if escape && !ui.menu_open() && ui.focused().is_none() && s.help.is_some() {
         s.help = None;
         return true;
@@ -1094,7 +1097,7 @@ fn run_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds) {
 /// says so. The word is disabled when the map already shows these settings (line 467), or the run under way is this
 /// one; a setting moved during a run starts the new run in its place (lines 789-798). The shell only records the
 /// press: the application acts on it.
-fn generate_split(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, same: bool, busy: Option<(bool, f32, bool)>, row: Option<mere_base::Rect>) {
+fn generate_split(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, same: bool, busy: Option<(bool, f32, bool)>, row: Option<mere_math::Rect>) {
     let (word, look, stopping) = match busy {
         Some((true, share, stopping)) => (text::GENERATING, ActionLook::Running { share }, stopping),
         Some((false, _, stopping)) => (text::GENERATE, ActionLook::Primary, stopping),

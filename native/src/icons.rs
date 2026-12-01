@@ -11,7 +11,7 @@ pub fn back() -> &'static Icon {
     static BACK_ICON: OnceLock<Icon> = OnceLock::new();
     BACK_ICON.get_or_init(|| {
         Icon::parse(BACK, 24.0).unwrap_or_else(|e| {
-            mere_base::observe!(Error, "icon path '{BACK}': {e}");
+            mere_log::observe!(Error, "icon path '{BACK}': {e}");
             Icon { grid: 24.0, figures: Vec::new() }
         })
     })

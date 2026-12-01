@@ -15,7 +15,8 @@ use outpost_tools::bridge::Bridge;
 use outpost_tools::fake::fixture;
 use outpost_tools::home::{Calendar, LauncherHome};
 use outpost_tools::{ORIGIN, app};
-use mere_base::{App, Button, Event, Vec2};
+use mere_app::{App, Button, Event};
+use mere_math::Vec2;
 use mere_ui::{Slide, Theme};
 use preview::Mode;
 

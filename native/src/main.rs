@@ -14,7 +14,8 @@ use outpost_tools::bridge::Bridge;
 use outpost_tools::fake;
 use outpost_tools::home::{Calendar, LauncherHome};
 use outpost_tools::{ORIGIN, app};
-use mere_base::{Vec2, log};
+use mere_log as log;
+use mere_math::Vec2;
 use mere_ui::{Slide, Theme};
 use preview::world::World;
 use preview::{MIN_SIZE, Mode, text};
@@ -41,7 +42,7 @@ fn load_world(dir: &Path) -> (Option<World>, bool) {
     match World::load(dir) {
         Ok(w) => (Some(w), false),
         Err(e) => {
-            mere_base::observe!(Warn, "{}: {e}", dir.display());
+            mere_log::observe!(Warn, "{}: {e}", dir.display());
             (None, true)
         }
     }
@@ -98,7 +99,7 @@ fn picture(path: &str, size: (u32, u32), light: bool, tool: &str, data: Option<P
         eprintln!("outpost-tools: {path}: {e}");
         std::process::exit(1);
     }
-    mere_base::observe!(Info, "wrote {path}");
+    mere_log::observe!(Info, "wrote {path}");
 }
 
 fn window(repo: Option<PathBuf>, scheme: &str) {

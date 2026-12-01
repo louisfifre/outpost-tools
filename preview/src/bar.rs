@@ -13,7 +13,8 @@
 
 use std::sync::OnceLock;
 
-use mere_base::{Cmd, Color, Rect, Vec2};
+use mere_draw::Cmd;
+use mere_math::{Color, Rect, Vec2};
 use std::sync::Arc;
 
 use mere_layout::{Align, Dim, Display, Edges, Insets, Justify, Margin, Overflow, Position, Side, Style, Track, Tracks};
@@ -92,7 +93,7 @@ pub struct Icons {
 /// in copying, so it is a logged empty icon rather than a panic.
 fn parse(d: &str, grid: f32) -> Icon {
     Icon::parse(d, grid).unwrap_or_else(|e| {
-        mere_base::observe!(Error, "icon path '{d}': {e}");
+        mere_log::observe!(Error, "icon path '{d}': {e}");
         Icon { grid, figures: Vec::new() }
     })
 }
@@ -462,14 +463,14 @@ fn account_button(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, name: &
 
 /// The account menu shuts on Escape and on a press outside it and its button, which reaches nothing else, as an open
 /// list of the kit does. True when the press or the key was taken.
-pub fn account_closes(s: &mut PreviewState, ui: &Ui, ids: &ShellIds, e: &mere_base::Event) -> bool {
+pub fn account_closes(s: &mut PreviewState, ui: &Ui, ids: &ShellIds, e: &mere_app::Event) -> bool {
     if !s.account_open {
         return false;
     }
     let outside = |pos: Vec2| ![ids.account, ids.account_list].iter().any(|&id| ui.rect(id).is_some_and(|r| r.contains(pos)));
     let shut = match e {
-        mere_base::Event::Key { key: mere_base::Key::Escape, .. } => true,
-        mere_base::Event::PointerDown { pos, .. } => outside(*pos),
+        mere_app::Event::Key { key: mere_app::Key::Escape, .. } => true,
+        mere_app::Event::PointerDown { pos, .. } => outside(*pos),
         _ => false,
     };
     if shut {

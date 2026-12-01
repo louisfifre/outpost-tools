@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use mere_base::Launcher;
+use mere_app::Launcher;
 
 use crate::places::Kind;
 use crate::settings::SETTINGS;
@@ -205,7 +205,7 @@ pub fn rewrite(config: &str, values: &[f64; 43]) -> Result<(String, usize), Refu
     let mut edits: Vec<(usize, usize, usize, String)> = Vec::new();
     for (i, set) in SETTINGS.iter().enumerate() {
         let found = find(&lines, set.key).map_err(|_| {
-            mere_base::observe!(Warn, "apply: the key '{}' is missing from the config or appears twice", set.key);
+            mere_log::observe!(Warn, "apply: the key '{}' is missing from the config or appears twice", set.key);
             Refusal::Key
         })?;
         let old = number_of(&found.token).ok_or(Refusal::Key)?;
@@ -253,7 +253,7 @@ fn in_use(e: &std::io::Error) -> bool {
 /// One file: read, its values that differ replaced, swapped in. A missing file is refused, not created; a file that
 /// already holds the values is left alone. How many values changed.
 pub fn write_place(file: &Path, values: &[f64; 43]) -> Result<usize, Refusal> {
-    let said = |e: &std::io::Error| mere_base::observe!(Warn, "apply: {}: {e}", file.display());
+    let said = |e: &std::io::Error| mere_log::observe!(Warn, "apply: {}: {e}", file.display());
     let text = std::fs::read_to_string(file).map_err(|e| {
         said(&e);
         match e.kind() {
@@ -272,7 +272,7 @@ pub fn write_place(file: &Path, values: &[f64; 43]) -> Result<usize, Refusal> {
             if in_use(&e) || denied { Refusal::InUse } else { Refusal::Write }
         })?;
     }
-    mere_base::observe!(Info, "apply: {count} values written to {}", file.display());
+    mere_log::observe!(Info, "apply: {count} values written to {}", file.display());
     Ok(count)
 }
 
@@ -288,7 +288,7 @@ pub fn apply(host: &dyn Host, spots: &[Spot], own_server: Option<&Path>, values:
                 (Ok(_), Some(f)) => match write_place(f, values) {
                     Ok(_) => Snapshot::Written,
                     Err(why) => {
-                        mere_base::observe!(Warn, "apply: the snapshot {} was not written: {why:?}", f.display());
+                        mere_log::observe!(Warn, "apply: the snapshot {} was not written: {why:?}", f.display());
                         Snapshot::Failed
                     }
                 },
@@ -300,7 +300,7 @@ pub fn apply(host: &dyn Host, spots: &[Spot], own_server: Option<&Path>, values:
     let running = match host.processes() {
         Ok(p) => running(&p, own_server),
         Err(e) => {
-            mere_base::observe!(Warn, "apply: the running programs could not be listed: {e}");
+            mere_log::observe!(Warn, "apply: the running programs could not be listed: {e}");
             Vec::new()
         }
     };

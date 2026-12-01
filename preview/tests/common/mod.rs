@@ -9,7 +9,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use mere_base::{App, Button, Color, Event, Rect, Vec2};
+use mere_app::{App, Button, Event};
+use mere_math::{Color, Rect, Vec2};
 use mere_ui::{Id, Theme};
 use mere_win32::{Renderer, SystemLauncher};
 use preview::run::{Engine, Runs};

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use common::*;
-use mere_base::Launcher;
+use mere_app::Launcher;
 use preview::paint::{View, paint};
 use preview::json::Json;
 use preview::run::{Runs, Steps};

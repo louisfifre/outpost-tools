@@ -2,7 +2,7 @@
 //! Home, it stands before it, so it has no title line. Only the Java step is here: it says that the game needs Java 25
 //! and offers its download with the size (E1), then shows how far the download is, with Stop (E2).
 
-use mere_base::Vec2;
+use mere_math::Vec2;
 use mere_layout::{Align, Dim, Edges, Margin, Side, Style};
 use mere_ui::tokens::{GAP, GAP_WIDE, INSET};
 use preview::CONTENT_TOP;

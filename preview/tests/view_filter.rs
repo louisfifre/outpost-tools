@@ -1,7 +1,7 @@
 //! The settings panel's "This view only" filter: which settings are listed for each view, with the filter on
 //! and off, and that the panel follows a change of view.
 
-use mere_base::Vec2;
+use mere_math::Vec2;
 use mere_ui::{Id, Theme, Ui};
 use preview::paint::{SECTION, View};
 use preview::settings::SETTINGS;

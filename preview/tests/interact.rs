@@ -4,7 +4,8 @@
 
 use std::collections::BTreeSet;
 
-use mere_base::{App, Button, Event, Rect, Vec2};
+use mere_app::{App, Button, Event};
+use mere_math::{Rect, Vec2};
 use mere_ui::{Theme, Ui};
 use mere_win32::Renderer;
 use preview::map::{Look, point_under};
@@ -239,7 +240,7 @@ fn rig_3d(world: World) -> Rig {
 }
 
 /// Lets the camera glide to rest, as the frames of the window do.
-fn rest(r: &mut Rig) -> mere_base::Vec3 {
+fn rest(r: &mut Rig) -> mere_math::Vec3 {
     let orbit = r.s.orbit.as_mut().expect("the orbit was made");
     for _ in 0..600 {
         if !scene::settle(orbit, &r.world, scene::Level::default(), 1.0 / 60.0) {
@@ -249,7 +250,7 @@ fn rest(r: &mut Rig) -> mere_base::Vec3 {
     panic!("never came to rest");
 }
 
-fn yaw(eye: mere_base::Vec3) -> f32 {
+fn yaw(eye: mere_math::Vec3) -> f32 {
     eye.x.atan2(eye.z)
 }
 
@@ -380,27 +381,27 @@ struct Counting<'a> {
     meshes: usize,
 }
 
-impl mere_base::Gfx for Counting<'_> {
+impl mere_app::Gfx for Counting<'_> {
     fn size_px(&self) -> (u32, u32) {
         self.inner.size_px()
     }
     fn scale(&self) -> f32 {
         self.inner.scale()
     }
-    fn upload_image(&mut self, id: mere_base::ImageId, width: u32, height: u32, rgba: &[u8]) {
+    fn upload_image(&mut self, id: mere_draw::ImageId, width: u32, height: u32, rgba: &[u8]) {
         self.inner.upload_image(id, width, height, rgba)
     }
-    fn upload_mesh(&mut self, id: mere_base::MeshId, vertices: &[mere_base::Vertex], indices: &[u32]) {
+    fn upload_mesh(&mut self, id: mere_mesh::MeshId, vertices: &[mere_mesh::Vertex], indices: &[u32]) {
         self.meshes += 1;
         self.inner.upload_mesh(id, vertices, indices)
     }
-    fn begin(&mut self, ground: mere_base::Color) {
+    fn begin(&mut self, ground: mere_math::Color) {
         self.inner.begin(ground)
     }
-    fn draw_mesh(&mut self, viewport: Rect, mesh: mere_base::MeshId, view_proj: &mere_base::Mat4, material: mere_base::Material) {
+    fn draw_mesh(&mut self, viewport: Rect, mesh: mere_mesh::MeshId, view_proj: &mere_math::Mat4, material: mere_mesh::Material) {
         self.inner.draw_mesh(viewport, mesh, view_proj, material)
     }
-    fn draw_list(&mut self, list: &mere_base::DrawList) {
+    fn draw_list(&mut self, list: &mere_draw::DrawList) {
         self.inner.draw_list(list)
     }
     fn end(&mut self) {

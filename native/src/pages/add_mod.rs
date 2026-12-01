@@ -20,7 +20,7 @@
 
 use std::sync::OnceLock;
 
-use mere_base::Vec2;
+use mere_math::Vec2;
 use mere_layout::{Align, Dim, Edges, Style};
 use mere_ui::tokens::{GAP, GAP_WIDE};
 use mere_ui::{ActionLook, FieldOpts, Icon, LineAction, LineEnd, ListLine, Rule, TextLook, Tone, Ui};
@@ -44,7 +44,7 @@ const EXTERNAL: &str = "M13 3h8v8h-2V7h-2v2h-2v2h-2v2h-2v-2h2V9h2V7h2V5h-4zM3 5h
 fn icon(cell: &'static OnceLock<Icon>, path: &str) -> &'static Icon {
     cell.get_or_init(|| {
         Icon::parse(path, 24.0).unwrap_or_else(|e| {
-            mere_base::observe!(Error, "icon path '{path}': {e}");
+            mere_log::observe!(Error, "icon path '{path}': {e}");
             Icon { grid: 24.0, figures: Vec::new() }
         })
     })

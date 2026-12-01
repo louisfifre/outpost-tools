@@ -15,7 +15,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use mere_base::{App, Color, Cursor, DrawList, Event, Gfx, Hit, ImageId, Mat4, Material, MeshId, Rect, Vec2, Vertex, WindowRequest};
+use mere_app::{App, Cursor, Event, Gfx, Hit, WindowRequest};
+use mere_draw::{DrawList, ImageId};
+use mere_math::{Color, Mat4, Rect, Vec2};
+use mere_mesh::{Material, MeshId, Vertex};
 use mere_ui::Theme;
 use preview::world::World;
 use preview::{MIN_SIZE, PreviewApp, PreviewState, scene};

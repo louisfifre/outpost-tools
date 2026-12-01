@@ -2,7 +2,9 @@
 //! sets the area, and past 32,768 blocks the sixteen-block detail gives way to the next coarser one, with the hint
 //! under the row. Built as `PreviewApp::frame` builds the shell, without a world and without a GPU.
 
-use mere_base::{Button, Cmd, Event, Vec2};
+use mere_app::{Button, Event};
+use mere_draw::Cmd;
+use mere_math::Vec2;
 use mere_ui::{LIST_PAD, LIST_ROW, Theme, Ui};
 use preview::run::DETAIL_BLOCKS;
 use preview::{PreviewState, ShellIds, build};

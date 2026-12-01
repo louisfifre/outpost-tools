@@ -3,7 +3,9 @@
 //! "?" moves it; the cross or Escape closes it. Built as the application builds it, with events fed to the `Ui` between frames; the two
 //! pictures go through the offscreen renderer.
 
-use mere_base::{Button, Cmd, Color, Cursor, DrawList, Event, Gfx, Key, Mods, Rect, Vec2};
+use mere_app::{Button, Cursor, Event, Gfx, Key, Mods};
+use mere_draw::{Cmd, DrawList};
+use mere_math::{Color, Rect, Vec2};
 use mere_ui::{Id, Theme, Ui};
 use mere_win32::Renderer;
 use preview::settings::{Kind, SETTINGS};

@@ -5,7 +5,9 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use mere_base::{App, Button, Cmd, Event, Rect, Vec2};
+use mere_app::{App, Button, Event};
+use mere_draw::Cmd;
+use mere_math::{Rect, Vec2};
 use mere_ui::{Id, Theme, wrap_lines};
 use mere_win32::Renderer;
 use preview::cut::{self, CutLook, NAV_H};
@@ -38,7 +40,7 @@ fn tmp(name: &str) -> PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR")).join(name)
 }
 
-fn rgb(c: mere_base::Color) -> [u8; 3] {
+fn rgb(c: mere_math::Color) -> [u8; 3] {
     [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8)
 }
 

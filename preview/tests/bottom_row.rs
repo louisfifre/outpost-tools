@@ -4,7 +4,8 @@
 //! far right, and the status no longer says that the map shows the settings. Built as the application builds it,
 //! with events fed to the `Ui` between frames.
 
-use mere_base::{Button, Event, Key, Mods, Rect, Vec2};
+use mere_app::{Button, Event, Key, Mods};
+use mere_math::{Rect, Vec2};
 use mere_ui::{Id, Theme, Ui};
 use preview::places::{Kind, Place};
 use preview::run::Ask;
@@ -223,7 +224,7 @@ fn b5_the_settings_fold_and_back_to_is_the_first_line_of_its_body_with_its_choic
 /// (`a3_pictures_of_the_block`) and below.
 #[test]
 fn b6_pictures() {
-    use mere_base::Gfx;
+    use mere_app::Gfx;
     use mere_win32::Renderer;
     let (w, h) = (1400u32, 940u32);
     let shots = [

@@ -9,7 +9,8 @@
 
 use std::collections::BTreeSet;
 
-use mere_base::{ImageId, Rect};
+use mere_draw::ImageId;
+use mere_math::Rect;
 
 use crate::section::{CAVE, DEEP, EARTH, EARTH_DEPTH, Ground, LAVA, ORE_COLOURS, ORE_KINDS, ROCK, Section, Shown, WATER};
 use crate::text;
