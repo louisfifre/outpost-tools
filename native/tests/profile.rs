@@ -7,7 +7,9 @@ use std::sync::Arc;
 use common::*;
 use outpost_tools::fake::{FakeApi, fixture};
 use outpost_tools::pages::Page;
-use mere_base::{App, Button, Cmd, Event, Key, Vec2};
+use mere_app::{App, Button, Event, Key};
+use mere_draw::Cmd;
+use mere_math::Vec2;
 use serde_json::{Value, json};
 
 /// The board's PC: 16 GB with a third used, and Exploration at 2 to 6 GB.

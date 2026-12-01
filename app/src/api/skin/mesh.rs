@@ -3,8 +3,8 @@
 //
 // Units are skin pixels (1 unit = 1/16 of a block), the feet at y = 0, the front facing +z, the character's right
 // at -x (so the right arm is at -x, as in skinview3d). UVs are in 0..1 with v counted from the image's top, like the
-// image's rows; the renderer's Vertex (mere_base: pos + uv, no normal) takes `pos` and `uv` and drops `normal`.
-// `app` cannot depend on mere_base (it lives in preview/ and native/), so these types are the pure geometry; the
+// image's rows; the renderer's Vertex (mere_mesh: pos + uv, no normal) takes `pos` and `uv` and drops `normal`.
+// `app` cannot depend on mere_mesh (it lives in preview/ and native/), so these types are the pure geometry; the
 // caller maps them to `Vertex` and draws `inner` then `outer` with Material::Image { nearest: true }, since the
 // outer layer is mostly transparent (docs/research/launcher.md, section 9).
 //

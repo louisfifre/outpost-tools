@@ -3,7 +3,9 @@
 //! on the real rects of a built page, and the hand through the events a window sends.
 
 
-use mere_base::{App, Button, Cmd, Color, Cursor, Event, Rect, Vec2};
+use mere_app::{App, Button, Cursor, Event};
+use mere_draw::Cmd;
+use mere_math::{Color, Rect, Vec2};
 use mere_ui::{Id, Theme};
 use mere_win32::Renderer;
 use preview::panels::{self, GAP, GAP_STACKED, MAP_MIN, PANEL_MAX, PANEL_MIN, STACK_AT, beside_min};

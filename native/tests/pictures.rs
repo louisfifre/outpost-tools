@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use common::*;
 use outpost_tools::fake::fixture;
-use mere_base::{App, DrawList, Gfx, Vec2};
+use mere_app::{App, Gfx};
+use mere_draw::DrawList;
+use mere_math::Vec2;
 use mere_ui::Theme;
 use mere_win32::Renderer;
 use preview::{Mode, PreviewState, picture_with_home};
@@ -120,7 +122,7 @@ fn preview_rig(w: u32, h: u32, dark: bool) -> Option<Rig> {
     let mut r = Renderer::offscreen(pw, ph, 1.0).unwrap();
     let mut app = outpost_tools::app(theme, dark, Vec2::new(pw as f32, ph as f32), Some(world), None, home_over(api.clone()), true);
     app.start(&mut r);
-    app.event(mere_base::Event::Resized { width_px: pw, height_px: ph, scale: 1.0 });
+    app.event(mere_app::Event::Resized { width_px: pw, height_px: ph, scale: 1.0 });
     app.set_clock(Some(1.0));
     app.state_mut().mode = Mode::Preview;
     let mut rig = Rig { app, r, api, theme, w: pw, h: ph, clock: 1.0 };

@@ -25,7 +25,8 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use mere_base::{Vec2, Vec3, log};
+use mere_log as log;
+use mere_math::{Vec2, Vec3};
 use mere_ui::Theme;
 use preview::cut::CutLook;
 use preview::map::Look;
@@ -198,7 +199,7 @@ fn main() {
     let world = data.and_then(|dir| match World::load(&dir) {
         Ok(w) => Some(w),
         Err(e) => {
-            mere_base::observe!(Warn, "{}: {e}", dir.display());
+            mere_log::observe!(Warn, "{}: {e}", dir.display());
             if dir.join("preview.json").exists() {
                 trouble = text::UNREADABLE.to_string();
             }
@@ -297,7 +298,7 @@ fn main() {
                 eprintln!("preview: {path}: {e}");
                 std::process::exit(1);
             }
-            mere_base::observe!(Info, "wrote {path}");
+            mere_log::observe!(Info, "wrote {path}");
         }
         None => {
             // The window draws its own bar (src/bar.rs) and holds the minimum size the layout needs.

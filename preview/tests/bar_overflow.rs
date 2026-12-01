@@ -6,7 +6,9 @@
 
 mod common;
 
-use mere_base::{App, Button, Cmd, Event, Rect, Vec2};
+use mere_app::{App, Button, Event};
+use mere_draw::Cmd;
+use mere_math::{Rect, Vec2};
 use mere_ui::{Id, LIST_PAD, LIST_ROW, Theme, Ui, tool_action_width};
 use mere_win32::Renderer;
 use preview::overflow::{self, Form, Inputs};
@@ -33,11 +35,11 @@ fn state(account: Option<&str>, view: usize) -> PreviewState {
     PreviewState { account: account.map(String::from), view, reduce_motion: true, ..PreviewState::default() }
 }
 
-fn built(w: f32, st: PreviewState, world: Option<&World>) -> (mere_base::DrawList, Ui, ShellIds) {
+fn built(w: f32, st: PreviewState, world: Option<&World>) -> (mere_draw::DrawList, Ui, ShellIds) {
     picture_with(Theme::dark(), Vec2::new(w, 800.0), world, st)
 }
 
-fn drawn(list: &mere_base::DrawList) -> Vec<String> {
+fn drawn(list: &mere_draw::DrawList) -> Vec<String> {
     list.cmds.iter().filter_map(|c| if let Cmd::Text { text, .. } = c { Some(text.clone()) } else { None }).collect()
 }
 

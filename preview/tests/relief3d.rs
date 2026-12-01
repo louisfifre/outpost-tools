@@ -5,7 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
-use mere_base::{App, Button, Event, Rect, Vec2};
+use mere_app::{App, Button, Event};
+use mere_math::{Rect, Vec2};
 use mere_ui::Theme;
 use mere_win32::Renderer;
 use preview::paint::View;
@@ -59,7 +60,7 @@ fn take(world: &World, light: bool, state: PreviewState, name: &str) -> (Vec<u8>
 }
 
 fn reference(r: &mut Renderer, app: &PreviewApp, theme: &Theme) -> Vec<u8> {
-    use mere_base::Gfx;
+    use mere_app::Gfx;
     r.begin(theme.ground);
     r.draw_list(app.list());
     r.end();

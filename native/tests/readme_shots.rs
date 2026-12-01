@@ -6,7 +6,8 @@ mod common;
 use std::sync::Arc;
 
 use common::*;
-use mere_base::{App, Event, Vec2};
+use mere_app::{App, Event};
+use mere_math::Vec2;
 use mere_ui::Theme;
 use mere_win32::Renderer;
 use outpost_tools::fake::{FakeApi, board_server, fixture, java_missing, mod_menu_added, mods_fixture, with_accounts};

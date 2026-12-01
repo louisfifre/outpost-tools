@@ -8,7 +8,7 @@ use outpost_tools::fake::{board_servers, with_accounts};
 use outpost_tools::model::{ServerLine, parse_servers};
 use outpost_tools::pages::Page;
 use outpost_tools::text;
-use mere_base::Vec2;
+use mere_math::Vec2;
 use serde_json::json;
 
 /// The app on the board's profiles, accounts and two servers.

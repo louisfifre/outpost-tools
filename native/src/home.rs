@@ -16,7 +16,7 @@ use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use mere_base::Vec2;
+use mere_math::Vec2;
 use mere_layout::{Align, Dim, Display, Edges, Margin, Overflow, Side, Style, Track, Tracks};
 use mere_ui::tokens::{CONTROL, FRAME, GAP, GAP_TIGHT, GAP_WIDE, INSET, INSET_TIGHT, REGION};
 use mere_ui::{ActionLook, ActionOpts, FieldOpts, FieldResp, IconLook, IconOpts, Id, NumberOpts, NumberSpec, TextLook, ToggleOpts, Tone, Ui};
@@ -1238,7 +1238,7 @@ impl Home for LauncherHome {
             }
             wanted |= pages::setup::poll(self, now);
             wanted |= pages::add_mod::poll(self, now);
-            // A stand-in for the page's reload on window focus (its `focus` listener): mere_base has no such event.
+            // A stand-in for the page's reload on window focus (its `focus` listener): mere_app has no such event.
             if now >= self.next_profiles && !self.asking(&Tag::Profiles) {
                 self.load_profiles();
                 wanted = true;

@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use mere_base::{Rect, Vec2};
+use mere_math::{Rect, Vec2};
 use mere_ui::Theme;
 use preview::map::{Look, tick_at};
 use preview::paint::{View, paint};

@@ -4,7 +4,8 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use mere_base::{Cmd, Color, Vec2};
+use mere_draw::Cmd;
+use mere_math::{Color, Vec2};
 
 use crate::bands::{HEIGHT_STEPS, SEA_DEPTHS};
 use crate::ground;

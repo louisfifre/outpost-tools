@@ -1,7 +1,7 @@
 //! The shell's layout without a GPU. The column positions are the page's wide layout (preview.html lines 75-81)
 //! at every width: the panels are fixed since step 19. The sizes inside are derived in each test's comment.
 
-use mere_base::{Rect, Vec2};
+use mere_math::{Rect, Vec2};
 use mere_ui::{GUTTER, Id, Theme, Ui};
 use preview::settings::{SETTINGS, grouped};
 use preview::world::World;

@@ -3,7 +3,9 @@
 //! to the pack's values or to Tectonic's own, each pressed while the form is there. Built as the application builds
 //! it, with events fed to the `Ui` between frames.
 
-use mere_base::{Button, Cmd, DrawList, Event, Gfx, Rect, Vec2};
+use mere_app::{Button, Event, Gfx};
+use mere_draw::{Cmd, DrawList};
+use mere_math::{Rect, Vec2};
 use mere_ui::{Id, Theme, Ui};
 use mere_win32::Renderer;
 use preview::settings::{SETTINGS, original_values, pack_values};

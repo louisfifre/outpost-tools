@@ -7,12 +7,13 @@ use std::sync::Arc;
 
 use common::*;
 use outpost_tools::fake::fixture;
-use mere_base::{App, Rect, Vec2};
+use mere_app::App;
+use mere_math::{Rect, Vec2};
 use mere_ui::Theme;
 use preview::{BAR_H, Mode, PreviewState, picture_with_home};
 
 /// Home alone in its pane (no raise to the window's least), `w` x `h` as the window.
-fn home_at(w: f32, h: f32) -> (mere_ui::Ui, outpost_tools::HomeIds, mere_base::DrawList) {
+fn home_at(w: f32, h: f32) -> (mere_ui::Ui, outpost_tools::HomeIds, mere_draw::DrawList) {
     let mut home = loaded_home(Arc::new(fixture()));
     let state = PreviewState { mode: Mode::Home, reduce_motion: true, ..PreviewState::default() };
     let (list, ui, _) = picture_with_home(Theme::dark(), Vec2::new(w, h), None, state, &mut home);
@@ -81,8 +82,8 @@ fn l4_the_numbers_at_1400() {
     rect_is(r(ids.server_play), left + 2.0 * part + COLUMNS_GAP - ICON_SQUARE, square_y, ICON_SQUARE, ICON_SQUARE, "start");
 }
 
-fn texts(list: &mere_base::DrawList) -> Vec<(Vec2, String)> {
-    list.cmds.iter().filter_map(|c| if let mere_base::Cmd::Text { at, text, .. } = c { Some((*at, text.clone())) } else { None }).collect()
+fn texts(list: &mere_draw::DrawList) -> Vec<(Vec2, String)> {
+    list.cmds.iter().filter_map(|c| if let mere_draw::Cmd::Text { at, text, .. } = c { Some((*at, text.clone())) } else { None }).collect()
 }
 
 /// L4 (cont.): the name starts at the column, x 260 at 1400.
@@ -126,10 +127,10 @@ fn l6_a_short_window_scrolls_to_its_end() {
     let start = rig.home().ids().server_play;
     rig.click(start);
     open_server(&mut rig);
-    let thumb = rig.app.list().cmds.iter().any(|c| matches!(c, mere_base::Cmd::Fill { rect, color } if *color == rig.theme.line && rect.w < 8.0 && rect.h > 10.0));
+    let thumb = rig.app.list().cmds.iter().any(|c| matches!(c, mere_draw::Cmd::Fill { rect, color } if *color == rig.theme.line && rect.w < 8.0 && rect.h > 10.0));
     assert!(thumb, "the scrollbar's thumb is drawn");
     for _ in 0..20 {
-        rig.app.event(mere_base::Event::Wheel { pos: Vec2::new(700.0, 400.0), delta: -3.0 });
+        rig.app.event(mere_app::Event::Wheel { pos: Vec2::new(700.0, 400.0), delta: -3.0 });
         rig.frame();
     }
     let open = rig.rect(rig.home().ids().s_open_folder);

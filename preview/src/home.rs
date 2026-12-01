@@ -2,7 +2,7 @@
 //! preview tool; what Home shows (profiles, a server) is the launcher's, so Home is a trait the host fills.
 //! Without one the pane says that Home is for the launcher (the standalone preview's PLACEHOLDER).
 
-use mere_base::Vec2;
+use mere_math::Vec2;
 use mere_ui::Ui;
 
 /// A picture of pixels, 4 bytes each (RGBA, rows from the top): an account's face and its player, as the skin gives them.

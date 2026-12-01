@@ -6,7 +6,9 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::*;
-use mere_base::{App, DrawList, Event, Gfx, Rect, Vec2};
+use mere_app::{App, Event, Gfx};
+use mere_draw::DrawList;
+use mere_math::{Rect, Vec2};
 use mere_ui::Theme;
 use mere_win32::Renderer;
 use preview::{PreviewApp, PreviewState};

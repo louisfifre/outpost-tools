@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use mere_base::Launcher;
+use mere_app::Launcher;
 
 use crate::json::Json;
 use crate::settings::{Kind, SETTINGS};

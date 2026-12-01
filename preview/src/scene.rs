@@ -14,7 +14,10 @@
 //! Whatever the level, the water lies only where the ground is under the sea, the underside closes the land past
 //! its edge, and `ground_at` is the height of the surface that is drawn.
 
-use mere_base::{Color, Gfx, ImageId, Material, MeshId, Orbit, Rect, Vec3, Vertex};
+use mere_app::Gfx;
+use mere_draw::ImageId;
+use mere_math::{Color, Rect, Vec3};
+use mere_mesh::{Material, MeshId, Orbit, Vertex};
 
 use crate::colour::steep_colour;
 use crate::paint::View;

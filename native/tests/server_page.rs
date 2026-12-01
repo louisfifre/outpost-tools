@@ -6,7 +6,9 @@ mod common;
 use common::*;
 use outpost_tools::fake::{board_server, board_servers, with_accounts};
 use outpost_tools::pages::Page;
-use mere_base::{Cmd, Key, Vec2};
+use mere_app::Key;
+use mere_draw::Cmd;
+use mere_math::Vec2;
 use mere_ui::Id;
 use serde_json::json;
 

@@ -5,7 +5,7 @@
 //! The page asks the api and nothing else: Accept is a request to the api, which writes the line in the server's
 //! `eula.txt` when the person presses it; the link goes to the api too, which opens it in the browser.
 
-use mere_base::Vec2;
+use mere_math::Vec2;
 use mere_layout::{Align, Dim, Display, Edges, Style, Track, Tracks};
 use mere_ui::tokens::{CONTROL, GAP, GAP_TIGHT, GAP_WIDE, SPACE_24, SPACE_32};
 use mere_ui::{ActionLook, ActionOpts, Id, TextLook, Tone, Ui};

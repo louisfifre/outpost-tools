@@ -1,7 +1,8 @@
 //! The shell drawn offscreen in both themes (the widths are swept by tests/responsive.rs), and checked pixel by pixel. The
 //! pictures are written to the target's tmp folder and copied to docs/shots by hand: they are a milestone.
 
-use mere_base::{Color, Gfx, Rect, Vec2};
+use mere_app::Gfx;
+use mere_math::{Color, Rect, Vec2};
 use mere_ui::{GUTTER, Theme};
 use mere_win32::Renderer;
 use preview::{ShellIds, picture};

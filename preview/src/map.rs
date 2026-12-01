@@ -3,7 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use mere_base::{Cmd, Color, ImageId, Rect, Vec2};
+use mere_draw::{Cmd, ImageId};
+use mere_math::{Color, Rect, Vec2};
 
 use crate::paint::{View, marks};
 use crate::world::World;

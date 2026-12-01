@@ -1,7 +1,8 @@
 //! Where the input method may write in the preview: on the text fields (the seed, the filter), never on a
 //! setting's number field. Built with the shell's own harness, no GPU.
 
-use mere_base::{Button, Event, Rect, Vec2};
+use mere_app::{Button, Event};
+use mere_math::{Rect, Vec2};
 use mere_ui::{Id, Theme, Ui};
 use preview::{PreviewState, ShellIds, build, picture};
 

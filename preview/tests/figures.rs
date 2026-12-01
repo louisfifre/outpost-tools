@@ -9,7 +9,9 @@ use std::path::Path;
 use std::process::Command;
 
 use common::*;
-use mere_base::{App, Cmd, Event, Vec2, Weight};
+use mere_app::{App, Event};
+use mere_draw::{Cmd, Weight};
+use mere_math::Vec2;
 use mere_ui::Theme;
 use mere_win32::Renderer;
 use preview::figures::{CellKind, Figures, figure_cells, percent};
@@ -166,7 +168,7 @@ fn g2_biomes_by_share_then_the_absent_ones_and_the_choice() {
     };
     let colour_of = |key: &str| {
         let c = l.colours[l.ids.iter().position(|x| x == key).unwrap()];
-        mere_base::Color::rgb8(c[0], c[1], c[2])
+        mere_math::Color::rgb8(c[0], c[1], c[2])
     };
     assert!(near(swatch(&rig, 0), rgb(colour_of(&ids.list_keys[0])), 1), "the chosen row is lit");
     assert!(near(swatch(&rig, 1), rgb(rig.theme.faded(colour_of(&ids.list_keys[1]), 0.5)), 2), "the others step back: {:?}", swatch(&rig, 1));

@@ -10,7 +10,7 @@ pub mod pages;
 pub mod skin_view;
 pub mod text;
 
-use mere_base::Vec2;
+use mere_math::Vec2;
 use mere_ui::{Slide, Theme};
 use preview::run::Runs;
 use preview::world::World;

@@ -9,7 +9,9 @@
 
 use std::sync::OnceLock;
 
-use mere_base::{Cmd, Cursor, Key, Rect, Vec2, Weight};
+use mere_app::{Cursor, Key};
+use mere_draw::{Cmd, Weight};
+use mere_math::{Rect, Vec2};
 use mere_layout::{Align, Dim, Display, Margin, Side, Style, Track, Tracks};
 use mere_ui::tokens::{CONTROL, GAP, GAP_WIDE};
 use mere_ui::{ActionLook, ActionOpts, FieldOpts, Icon, Id, LineAction, LineEnd, ListLine, SelectOpts, TextLook, Tone, Ui, text_width};
@@ -44,7 +46,7 @@ fn trash() -> &'static Icon {
     static TRASH_ICON: OnceLock<Icon> = OnceLock::new();
     TRASH_ICON.get_or_init(|| {
         Icon::parse(TRASH, 24.0).unwrap_or_else(|e| {
-            mere_base::observe!(Error, "icon path '{TRASH}': {e}");
+            mere_log::observe!(Error, "icon path '{TRASH}': {e}");
             Icon { grid: 24.0, figures: Vec::new() }
         })
     })

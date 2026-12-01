@@ -5,7 +5,7 @@
 //! the last apply said, and what to do when no game was found or a folder was refused. The shell only records the press (`Want::Apply`);
 //! the application writes (`apply.rs`).
 
-use mere_base::Rect;
+use mere_math::Rect;
 use mere_layout::{Margin, Side, Style};
 use mere_ui::tokens::GAP;
 use mere_ui::{ActionLook, ActionOpts, SelectionRow, Selector, SplitOpts, TextLook, Tone, Ui, choice_style};
@@ -85,7 +85,7 @@ pub fn forget(ids: &mut ShellIds) {
 pub fn back_line(ui: &mut Ui, values: &mut [f64; 43], baseline: &[f64; 43], ids: &mut ShellIds) {
     ids.profiles = ui.node("profiles", Style::default(), |ui| {
         ui.text(text::BACK_TO, TextLook::body(Tone::Muted));
-        let choices = Style { margin: Margin { left: Side::Auto, ..Margin::default() }, gap: mere_base::Vec2::new(mere_ui::tokens::GAP_WIDE, 0.0), ..choice_style() };
+        let choices = Style { margin: Margin { left: Side::Auto, ..Margin::default() }, gap: mere_math::Vec2::new(mere_ui::tokens::GAP_WIDE, 0.0), ..choice_style() };
         ui.node("backChoices", choices, |ui| {
             let original = original_values();
             for (key, name, hint, to) in [("pack", text::PACK, text::PROFILE_PACK_HINT, *baseline), ("original", text::ORIGINAL, text::ORIGINAL_HINT, original)] {
@@ -141,7 +141,7 @@ pub fn notice_block(ui: &mut Ui, notice: &Notice, values: &[f64; 43], ids: &mut 
         let all: Vec<&str> = std::iter::once(quiet.as_str()).filter(|q| !q.is_empty()).chain(warn.iter().map(String::as_str)).collect();
         ids.apply_text = all.join("
 ");
-        ids.apply_note = ui.node("applyNote", Style { column: true, gap: mere_base::Vec2::new(0.0, GAP), ..Style::default() }, |ui| {
+        ids.apply_note = ui.node("applyNote", Style { column: true, gap: mere_math::Vec2::new(0.0, GAP), ..Style::default() }, |ui| {
             if !quiet.is_empty() {
                 ui.paragraph(&quiet, TextLook::small(Tone::Muted));
             }
