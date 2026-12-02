@@ -12,7 +12,7 @@ You need a Windows 10 or 11 PC (64-bit) and a Microsoft account that owns Minecr
 
 1. **Get the zip.** On this repository's [Releases page](https://github.com/louisfifre/outpost-tools/releases/latest), download `outpost-tools-<version>-windows-x64.zip`.
 2. **Extract it.** Right-click the zip, choose Extract All, and pick a folder of its own, for example in Documents. Do not start the program from inside the zip: it only tells you to extract it first.
-3. **Start it.** Double-click `outpost-tools.exe` in that folder. The first time, Windows warns about an unknown app: choose More info, then Run anyway. (On a PC with Smart App Control on, Windows blocks it: the program is not signed yet.)
+3. **Start it.** Double-click `outpost-tools.exe` in that folder. The first time, Windows warns about an unknown app: choose More info, then Run anyway. If Windows blocks it with no Run anyway, Smart App Control is on: Outpost Tools cannot run on that PC yet, because it is not signed.
 4. **Follow the set-up.** It has three steps, and says the size of each download before it starts.
 
    **Java.** Choose Download Java 25. It comes from Adoptium, into Outpost Tools' folder.
@@ -23,19 +23,19 @@ You need a Windows 10 or 11 PC (64-bit) and a Microsoft account that owns Minecr
 
    <picture><source media="(prefers-color-scheme: dark)" srcset="docs/shots/setup-prism-dark.png"><img alt="The set-up's Prism step, with its Download button" src="docs/shots/setup-prism-light.png" width="700"></picture>
 
-   **Sign in.** Choose Sign in. Prism's window opens: sign in there with the Microsoft account that owns Minecraft, in the browser or with the code it shows. Then come back to Outpost Tools, which goes on by itself once the account is there.
+   **Sign in.** Choose Sign in. Prism's window opens: sign in there with the Microsoft account that owns Minecraft, in the browser or with the code it shows. Then come back to Outpost Tools: once Prism has your account, the set-up ends and Home opens.
 
    <picture><source media="(prefers-color-scheme: dark)" srcset="docs/shots/setup-sign-in-dark.png"><img alt="The set-up's Sign in step" src="docs/shots/setup-sign-in-light.png" width="700"></picture>
 
-5. **Add your pack.** On Home, next to Profiles, choose From a file and pick the pack's file, a `.mrpack` (a friend may have sent you one, or Modrinth has many; Outpost Tools reads Fabric packs). Check its name and its mods, then choose Add and the pack's name. Outpost Tools downloads the mods and checks each one.
+5. **Add your pack.** On Home, next to Profiles, choose From a file and pick the pack's file, whose name ends in `.mrpack`. A friend may have sent you one, or you can download one from [Modrinth](https://modrinth.com/modpacks); Outpost Tools reads packs made for Fabric. The page shows the pack's name and its mods: choose Add followed by the pack's name (Add Sample Pack in the picture), or Choose another file if it is not the right one. Outpost Tools downloads the mods and checks each one.
 
    <picture><source media="(prefers-color-scheme: dark)" srcset="docs/shots/from-file-dark.png"><img alt="A pack read from its file: its name, version and mods, and the Add button" src="docs/shots/from-file-light.png" width="700"></picture>
 
-6. **Play.** The pack is now a profile on Home. Press the play button on its line. The first start downloads the game itself, which takes a while.
+6. **Play.** The pack is now a profile on Home. Press the play button on its line. The first start downloads the game itself, which takes a while. (The picture shows sample profiles and a server; yours shows your pack.)
 
    <picture><source media="(prefers-color-scheme: dark)" srcset="docs/shots/home-dark.png"><img alt="Home: the profiles, each with its play button, and the servers" src="docs/shots/home-light.png" width="700"></picture>
 
-Everything Outpost Tools keeps stays in its folder, in `data`. To remove it, close it and delete the folder. If something goes wrong, `data\launcher.log` says what happened.
+Everything Outpost Tools keeps stays in its folder, in the `data` folder beside `outpost-tools.exe`. To remove it, close it and delete its folder. If something goes wrong, the file `launcher.log` in that `data` folder says what happened: open it with Notepad, or send it to whoever helps you.
 
 ## What else it does
 
