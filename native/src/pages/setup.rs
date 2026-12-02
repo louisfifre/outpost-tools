@@ -65,7 +65,7 @@ fn mb(bytes: u64) -> u64 {
 pub(crate) fn poll(home: &mut LauncherHome, now: f64) -> bool {
     home.pages.setup.now = now;
     let s = &home.pages.setup;
-    if home.page() != Some(&Page::Setup) || s.asked || now < s.next || matches!(s.java, Java::Found(_)) {
+    if home.page() != Some(&Page::Setup) || home.from_zip || s.asked || now < s.next || matches!(s.java, Java::Found(_)) {
         return false;
     }
     home.pages.setup.asked = true;
@@ -76,7 +76,7 @@ pub(crate) fn poll(home: &mut LauncherHome, now: f64) -> bool {
 /// When the page next asks, on the poll's clock; None when it has nothing to ask.
 pub(crate) fn due(home: &LauncherHome) -> Option<f64> {
     let s = &home.pages.setup;
-    (home.page() == Some(&Page::Setup) && !s.asked && !matches!(s.java, Java::Found(_))).then_some(s.next)
+    (home.page() == Some(&Page::Setup) && !home.from_zip && !s.asked && !matches!(s.java, Java::Found(_))).then_some(s.next)
 }
 
 /// What the api answered to the page's requests.
@@ -122,6 +122,13 @@ pub(crate) fn done(home: &mut LauncherHome, d: Done) {
 }
 
 pub fn build(home: &mut LauncherHome, ui: &mut Ui) {
+    // Inside the zip nothing of the set-up can work (what it downloads would be lost): only the way out is said.
+    if home.from_zip {
+        ui.node("setup", Style { column: true, w: Dim::Pct(100.0), max_w: Dim::Px(WIDTH), margin: Margin { top: Side::Px(TOP - CONTENT_TOP), ..Margin::horizontal_auto() }, ..Style::default() }, |ui| {
+            ui.paragraph(text::EXTRACT_FIRST, TextLook::body(Tone::Text));
+        });
+        return;
+    }
     let column = Style { column: true, w: Dim::Pct(100.0), max_w: Dim::Px(WIDTH), margin: Margin { top: Side::Px(TOP - CONTENT_TOP), ..Margin::horizontal_auto() }, gap: Vec2::new(0.0, SPACE), ..Style::default() };
     ui.node("setup", column, |ui| {
         steps(ui, 0);

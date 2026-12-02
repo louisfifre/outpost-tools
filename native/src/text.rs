@@ -190,6 +190,12 @@ pub fn memory_total(gb: i64) -> String {
     format!("{gb} GB")
 }
 pub const USED_TIP: &str = "Used now by Windows and the open programs";
+/// Under the preview's bar, in a copy that has no pack repository: why the world preview does not work.
+pub const PREVIEW_NEEDS_PACK: &str = "The world preview needs the pack repository: it is not available in this copy.";
+/// Home's Servers group, in a copy that has no pack repository: its one line, in place of the servers.
+pub const SERVERS_NEED_PACK: &str = "Servers need the pack repository: they are not available in this copy.";
+/// The set-up page, when the program runs from inside the zip: the only thing it says.
+pub const EXTRACT_FIRST: &str = "Outpost Tools is running from inside the zip. Extract the zip into a folder of its own, then start outpost-tools.exe from there.";
 /// The first start's guide (boards E1 and E2): its three steps, then the Java step's sentences.
 pub const SETUP_STEPS: [&str; 3] = ["Java", "Prism", "Sign in"];
 pub const JAVA_NEEDED: &str = "Outpost Tools needs Java 25 to run the game.";

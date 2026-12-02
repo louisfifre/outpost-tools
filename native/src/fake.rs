@@ -82,6 +82,7 @@ pub fn fixture() -> FakeApi {
         }),
     );
     api.set_get("/api/launch", json!({"id": null, "state": "none"}));
+    api.set_get("/api/place", json!({"pack": true, "fromZip": false, "data": ""}));
     api.set_get("/api/mods/exploration", exploration_mods());
     api.set_get("/api/mods/atelier", json!({"gameVersion": "26.3", "gameVersions": ["26.3", "26.2", "26.1"], "fabric": null, "mods": []}));
     api
@@ -233,6 +234,11 @@ pub fn board_servers(api: &FakeApi) {
                "javaArgs": "-XX:+UseZGC", "props": null,
                "madeFrom": {"profile": "exploration", "leftOut": 3, "world": "Tectonic islands", "seed": 48213}}),
     );
+}
+
+/// A copy with no pack repository (`pack` false), and whether it runs from inside a zip.
+pub fn standalone(api: &FakeApi, from_zip: bool) {
+    api.set_get("/api/place", json!({"pack": false, "fromZip": from_zip, "data": ""}));
 }
 
 /// The Java step of the first start (`/api/java`): no Java on the PC, a download of `size` bytes on offer.

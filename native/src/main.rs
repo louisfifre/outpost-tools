@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use launcher::{api::Api, find_repo, system};
+use launcher::{api::Api, find_repo, standalone_data, system};
 use outpost_tools::bridge::Bridge;
 use outpost_tools::fake;
 use outpost_tools::home::{Calendar, LauncherHome};
@@ -103,10 +103,18 @@ fn picture(path: &str, size: (u32, u32), light: bool, tool: &str, data: Option<P
 }
 
 fn window(repo: Option<PathBuf>, scheme: &str) {
-    let repo = repo.or_else(find_repo).unwrap_or_else(|| PathBuf::from("."));
-    let data = repo.join("run").join("app");
+    // With a pack repository (given, or found above the program) everything is as it was; without one the program has
+    // a data folder of its own beside it.
+    let api = match repo.or_else(find_repo) {
+        Some(repo) => Api::new(repo, ORIGIN.into()),
+        None => {
+            let data = standalone_data().unwrap_or_else(|| PathBuf::from("data"));
+            Api::standalone(data, ORIGIN.into())
+        }
+    };
+    let data = api.data().to_path_buf();
     let _ = std::fs::create_dir_all(&data);
-    let api = Arc::new(Api::new(repo.clone(), ORIGIN.into()));
+    let api = Arc::new(api);
     // A second start is refused: `only_one` raises the running window, whose handle the toolkit keeps in `hwnd.txt`.
     if !system::only_one(&data) {
         api.write_log("start refused: Outpost Tools already runs");
@@ -124,8 +132,14 @@ fn window(repo: Option<PathBuf>, scheme: &str) {
         }
     });
 
-    let runs = outpost_tools::runs(&api, &repo);
-    let (world, unreadable) = load_world(&runs.out());
+    // The preview's runs and world are the pack's: a copy without it has none, and says so under the preview's bar.
+    let (runs, world, unreadable) = if api.is_standalone() {
+        (None, None, false)
+    } else {
+        let runs = outpost_tools::runs(&api, &api.repo);
+        let (world, unreadable) = load_world(&runs.out());
+        (Some(runs), world, unreadable)
+    };
 
     let dark = match scheme {
         "dark" => true,
@@ -135,8 +149,10 @@ fn window(repo: Option<PathBuf>, scheme: &str) {
     let home = LauncherHome::new(Bridge::threads(api.clone()), Calendar::real());
     let theme = if dark { Theme::dark() } else { Theme::light() };
     let (w, h) = preview::min_size_px((1280, 880));
-    let mut app = app(theme, dark, Vec2::new(w as f32, h as f32), world, Some(runs), home, mere_win32::reduced_motion()).follow_scheme(scheme == "system").with_places(outpost_tools::sources(&api));
-    if unreadable {
+    let mut app = app(theme, dark, Vec2::new(w as f32, h as f32), world, runs, home, mere_win32::reduced_motion()).follow_scheme(scheme == "system").with_places(outpost_tools::sources(&api));
+    if api.is_standalone() {
+        app.state_mut().trouble = outpost_tools::text::PREVIEW_NEEDS_PACK.to_string();
+    } else if unreadable {
         app.state_mut().trouble = text::UNREADABLE.to_string();
     }
     app.ui_mut().set_clipboard(Box::new(mere_win32::SystemClipboard));

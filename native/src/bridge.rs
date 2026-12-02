@@ -66,6 +66,8 @@ pub enum Tag {
     JavaFound,
     JavaStart,
     JavaStop,
+    /// Where the program stands: beside a pack repository or alone, and whether it runs from inside a zip.
+    Place,
 }
 
 #[derive(Clone, Debug)]
