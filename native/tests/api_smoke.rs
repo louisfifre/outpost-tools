@@ -1,7 +1,3 @@
-//! The one place the real api is built: a ping and a miss, and the routes of the screens that answer from files, through
-//! the same `Backend` Home uses. Its repository is a folder under target, so nothing of the pack is read and nothing is
-//! started: the servers are folders written here, the EULA is accepted in one of them.
-
 use launcher::api::Api;
 use launcher::api::servers::{META_FILE, eula_accepted};
 use outpost_tools::ORIGIN;

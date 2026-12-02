@@ -1,9 +1,3 @@
-// outpost-tools [--repo DIR] [--theme dark|light|system] [--shot out.png --size WxH --tool home|preview --data DIR]
-//
-// Outpost Tools, native: the world preview's window with the launcher's Home, answered by the same api as the page's
-// launcher (app), called in process. Without --shot, opens the window, which draws its own bar and holds
-// the preview's least size. With it, draws one frame offscreen and writes the PNG, from a fake api and a fixed date:
-// a picture never asks the real one and does not depend on the machine.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::{Path, PathBuf};
@@ -30,11 +24,8 @@ fn parse_size(s: &str) -> Option<(u32, u32)> {
     Some((w.parse().ok()?, h.parse().ok()?))
 }
 
-/// The world preview's out folder a picture draws when `--data` is not given, if set.
 const DATA_VAR: &str = "PREVIEW_DATA_DIR";
 
-/// The world of an out folder, and whether the folder is there and cannot be read (the preview's own main shows
-/// its trouble line then).
 fn load_world(dir: &Path) -> (Option<World>, bool) {
     if !dir.join("preview.json").exists() {
         return (None, false);
@@ -73,7 +64,6 @@ fn main() {
     }
 }
 
-/// One frame offscreen, from the fixture.
 fn picture(path: &str, size: (u32, u32), light: bool, tool: &str, data: Option<PathBuf>) {
     let dir = data.or_else(|| std::env::var_os(DATA_VAR).map(PathBuf::from).filter(|d| d.join("preview.json").exists()));
     let (world, unreadable) = dir.map_or((None, false), |d| load_world(&d));
@@ -103,8 +93,6 @@ fn picture(path: &str, size: (u32, u32), light: bool, tool: &str, data: Option<P
 }
 
 fn window(repo: Option<PathBuf>, scheme: &str) {
-    // With a pack repository (given, or found above the program) everything is as it was; without one the program has
-    // a data folder of its own beside it.
     let api = match repo.or_else(find_repo) {
         Some(repo) => Api::new(repo, ORIGIN.into()),
         None => {
@@ -115,16 +103,13 @@ fn window(repo: Option<PathBuf>, scheme: &str) {
     let data = api.data().to_path_buf();
     let _ = std::fs::create_dir_all(&data);
     let api = Arc::new(api);
-    // A second start is refused: `only_one` raises the running window, whose handle the toolkit keeps in `hwnd.txt`.
     if !system::only_one(&data) {
         api.write_log("start refused: Outpost Tools already runs");
         return;
     }
-    // Holding the lock, whatever `hwnd.txt` says is from a dead session (the toolkit removes it when its window
-    // closes, a crash leaves it); handles are recycled, so a later start must not raise it.
+    // mere_app deletes hwnd.txt when its window closes, a crash leaves it, and window handles are recycled.
     let _ = std::fs::remove_file(data.join("hwnd.txt"));
     api.write_log("Outpost Tools started (native)");
-    // What the toolkit warns of goes to Outpost Tools' log: with no console it is the only trace.
     let sink_api = api.clone();
     log::add_sink(move |r| {
         if r.level >= log::Level::Warn {
@@ -132,7 +117,6 @@ fn window(repo: Option<PathBuf>, scheme: &str) {
         }
     });
 
-    // The preview's runs and world are the pack's: a copy without it has none, and says so under the preview's bar.
     let (runs, world, unreadable) = if api.is_standalone() {
         (None, None, false)
     } else {
@@ -156,8 +140,6 @@ fn window(repo: Option<PathBuf>, scheme: &str) {
         app.state_mut().trouble = text::UNREADABLE.to_string();
     }
     app.ui_mut().set_clipboard(Box::new(mere_win32::SystemClipboard));
-    // The same cube as the page launcher's. The place goes in a file of its own, beside the page launcher's
-    // `window.txt`, because the two files are not written the same way.
     let (rgba, side) = launcher::icon::cube_rgba();
     let frame = mere_win32::Frame {
         own: true,

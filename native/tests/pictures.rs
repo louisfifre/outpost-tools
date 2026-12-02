@@ -1,7 +1,3 @@
-//! The pictures of the native launcher: Home over a sweep of widths, light, its settings and menu, a launch, a
-//! short window, and the world preview tool inside it. They go to target\tmp; the ones worth keeping are copied
-//! into docs\shots. Every picture comes from the fake api and the fixed date.
-
 mod common;
 
 use std::sync::Arc;
@@ -30,7 +26,6 @@ fn save(rgba: &[u8], w: u32, h: u32, name: &str) {
     println!("wrote {}", path.display());
 }
 
-/// Home alone at any size, even under the window's least: for the widths no window has.
 fn home_picture(w: u32, h: u32, dark: bool) -> Vec<u8> {
     let theme = if dark { Theme::dark() } else { Theme::light() };
     let mut home = loaded_home(Arc::new(fixture()));
@@ -50,12 +45,10 @@ fn home_pictures_over_the_sweep() {
     }
     let rgba = home_picture(1400, 940, false);
     save(&rgba, 1400, 940, "home_1400_light.png");
-    // The light ground, the light theme's `bg-ground`.
     let g = mere_ui::tokens::palette::GREY_50;
     assert_eq!(&rgba[..3], &[(g >> 16) as u8, (g >> 8) as u8, g as u8]);
 }
 
-/// P0: the full app in Home draws the same bytes as the Home alone at its size.
 #[test]
 fn p0_the_app_and_the_picture_agree() {
     let mut rig = Rig::new(1400, 940, true);
@@ -75,7 +68,6 @@ fn the_short_window_with_everything_open() {
     let start = rig.home().ids().server_play;
     rig.click(start);
     open_server(&mut rig);
-    // Out of the way of every widget, so that nothing is lit.
     rig.hover_at(Vec2::new(5.0, 590.0));
     rig.write("home_1400x600.png");
 }
@@ -86,7 +78,6 @@ fn the_settings_with_the_menu_open() {
     open_profile(&mut rig, "exploration");
     let b = rig.rect(rig.home().ids().open_on);
     rig.click_at(centre(b));
-    // "a server", the third row, under the pointer.
     rig.hover_at(Vec2::new(b.x + 30.0, b.y + b.h + mere_ui::tokens::GAP_TIGHT + mere_ui::LIST_PAD + (2.0 + 0.5) * mere_ui::LIST_ROW));
     assert!(rig.says("a server") && rig.says("the game menu"));
     rig.write("home_settings_1400.png");
@@ -139,16 +130,13 @@ fn the_preview_tool_in_the_launcher() {
     }
 }
 
-/// A1: Home at 1400, the board's four profiles (the last one cut with an ellipsis) and the server, stopped then running.
 #[test]
 fn a1_home_full() {
-    // The bar at rest shows the account's face before its name (A1): its skin is read with the first answer.
     let api = board_api();
     outpost_tools::fake::with_accounts(&api);
     let mut rig = Rig::with_api(api, 1400, 940, true, true);
     rig.hover_at(Vec2::new(5.0, 930.0));
     assert!(rig.says("stopped \u{b7} joins at localhost:25565"));
-    // The profiles' lines end with what the profile holds (the board): the updates, else the mods.
     for line in ["yesterday \u{b7} 1.7 h played \u{b7} 3 updates", "not played yet", "2 weeks ago \u{b7} no mods", "last month \u{b7} 41 mods"] {
         assert!(rig.says(line), "{line}: {:?}", rig.texts().iter().map(|t| t.1.clone()).collect::<Vec<_>>());
     }
@@ -164,7 +152,6 @@ fn a1_home_full() {
     rig.write("home_a1_running_1400.png");
 }
 
-/// A3: Home at 800 x 600, the two parts stacked.
 #[test]
 fn a3_home_small() {
     let mut rig = Rig::with_api(board_api(), 800, 600, true, true);

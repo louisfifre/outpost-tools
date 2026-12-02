@@ -1,6 +1,3 @@
-//! What Home does, driven by a fake api through an inline bridge and a clock the tests hold. The fake is the
-//! only thing asked: the helper builds no `Api` (H14).
-
 mod common;
 
 use common::*;
@@ -22,7 +19,6 @@ fn settings_of_exploration(rig: &mut Rig) {
     open_profile(rig, "exploration");
 }
 
-/// H1: the first frame asks for the profiles and the server; the profile played last is above.
 #[test]
 fn h1_the_first_frame_asks_and_orders() {
     let mut rig = Rig::with_api(std::sync::Arc::new(outpost_tools::fake::fixture()), 1400, 940, true, false);
@@ -35,7 +31,6 @@ fn h1_the_first_frame_asks_and_orders() {
     assert!(rig.rect(ids.rows[0].row).y < rig.rect(ids.rows[1].row).y);
 }
 
-/// H2: the line under a profile.
 #[test]
 fn h2_the_lines() {
     let rig = Rig::new(1400, 940, true);
@@ -43,7 +38,6 @@ fn h2_the_lines() {
     assert!(rig.says("not played yet"));
 }
 
-/// H3: Play posts, says what the launch does in the text colour, locks both Plays, follows, and stops following.
 #[test]
 fn h3_play_and_the_follow() {
     let mut rig = Rig::new(1400, 940, true);
@@ -51,14 +45,11 @@ fn h3_play_and_the_follow() {
     rig.click(ids[0].play);
     assert_eq!(rig.api.count("POST", "/api/launch/exploration"), 1);
     assert_eq!(rig.colour_of("Starting\u{2026}"), Some(rig.theme.text), "the news of the moment is in the text colour");
-    // One launch at a time: the other Play does nothing.
     rig.click(ids[1].play);
     assert_eq!(rig.api.count("POST", "/api/launch/atelier"), 0);
-    // A press on the disabled Play falls to the line, which opens the profile's page: back to Home.
     assert_eq!(rig.home().page(), Some(&outpost_tools::pages::Page::Profile("atelier".into())));
     let back = rig.home().ids().back;
     rig.click(back);
-    // The page's every second, from the click (clock 1.0): 12 s on, the game is loading.
     rig.api.set_get("/api/launch", json!({"id": "exploration", "state": "loading"}));
     rig.set_clock(13.0);
     rig.frame();
@@ -72,7 +63,6 @@ fn h3_play_and_the_follow() {
     assert_eq!(rig.api.count("GET", "/api/launch"), asked, "running ends the follow");
 }
 
-/// H4: a profile's settings, the menu, a server address that is typed and saved.
 #[test]
 fn h4_settings_and_the_address() {
     let mut rig = Rig::new(1400, 940, true);
@@ -93,7 +83,6 @@ fn h4_settings_and_the_address() {
     assert!(rig.says("Saved."));
 }
 
-/// H5: a refusal and a lock, said as the page says them.
 #[test]
 fn h5_refused_then_locked() {
     let mut rig = Rig::new(1400, 940, true);
@@ -106,7 +95,6 @@ fn h5_refused_then_locked() {
     assert!(rig.says("Minecraft is running: settings can change once it is closed."));
 }
 
-/// H6: Prism running: the four fields are disabled and the note says why.
 #[test]
 fn h6_locked_fields() {
     let api = std::sync::Arc::new(outpost_tools::fake::fixture());
@@ -128,7 +116,6 @@ fn h6_locked_fields() {
     assert_eq!(rig.api.count("POST", "/api/settings/exploration"), 0, "the select does not open");
 }
 
-/// H8: Back returns to the list, says nothing, and asks the profiles again.
 #[test]
 fn h8_back() {
     let mut rig = Rig::new(1400, 940, true);
@@ -144,7 +131,6 @@ fn h8_back() {
     assert!(rig.api.count("GET", "/api/profiles") > asked);
 }
 
-/// H9: the server's start, its refusal, and its stop.
 #[test]
 fn h9_start_and_stop() {
     let mut rig = Rig::new(1400, 940, true);
@@ -153,7 +139,6 @@ fn h9_start_and_stop() {
     rig.click(start);
     assert_eq!(rig.api.count("POST", "/api/server/start"), 1);
     assert_eq!(rig.home().notes().1, EULA);
-    // Running: the toggle is the stop square.
     let mut v = api_get(&rig.api, "/api/server");
     v["state"] = json!("running");
     rig.api.set_get("/api/server", v);
@@ -170,7 +155,6 @@ fn h9_start_and_stop() {
     assert_eq!(rig.api.count("POST", "/api/server/stop"), 1);
 }
 
-/// A running server, its stop button found.
 fn running_server(rig: &mut Rig) -> mere_ui::Id {
     let mut v = api_get(&rig.api, "/api/server");
     v["state"] = json!("running");
@@ -179,7 +163,6 @@ fn running_server(rig: &mut Rig) -> mere_ui::Id {
     rig.home().ids().server_play
 }
 
-/// H9b: a stop the server did not take says the server's reason and gives the button back.
 #[test]
 fn h9b_a_refused_stop_says_why_and_releases_the_button() {
     let mut rig = Rig::new(1400, 940, true);
@@ -194,7 +177,6 @@ fn h9b_a_refused_stop_says_why_and_releases_the_button() {
     assert_eq!(rig.api.count("POST", "/api/server/stop"), 2, "the button is free again");
 }
 
-/// H9c: a stop taken by a server that is still running 30 s later gives the button back.
 #[test]
 fn h9c_a_stop_that_does_not_end_the_server_releases_the_button_after_30_s() {
     let mut rig = Rig::new(1400, 940, true);
@@ -208,7 +190,6 @@ fn h9c_a_stop_that_does_not_end_the_server_releases_the_button_after_30_s() {
     assert_eq!(rig.api.count("POST", "/api/server/stop"), 2);
 }
 
-/// H9d: an api that cannot read the pack (503) says why under both parts, and the reason goes once it answers.
 #[test]
 fn h9d_an_unreadable_pack_says_why_until_it_is_read() {
     const WHY: &str = "scripts/common.ps1 could not be read: The term 'Find-Prism' is not recognized.";
@@ -225,21 +206,18 @@ fn h9d_an_unreadable_pack_says_why_until_it_is_read() {
     assert_eq!(rig.home().notes(), ("", ""));
 }
 
-/// H10: the server's fields: its page shows them; without props, or while it runs, they are locked.
 #[test]
 fn h10_server_fields_and_locks() {
     let mut rig = Rig::new(1400, 940, true);
     assert_eq!(rig.home().ids().s_memory, mere_ui::Id::ROOT, "Home does not show them");
     open_server(&mut rig);
     assert_ne!(rig.home().ids().s_memory, mere_ui::Id::ROOT);
-    // No props: the first start has not happened.
     rig.api.set_get("/api/server", json!({"dir": "C:\\Code\\server", "state": "stopped", "eula": true, "memoryMb": 6144, "javaArgs": "", "props": null}));
     rig.wait(3.0);
     assert_eq!(rig.home().notes().1, "Distances, players, port and line appear after the first start.");
     let view = rig.home().ids().s_view;
     rig.click(view);
     assert_eq!(rig.app.ui().focused(), None);
-    // Starting: the memory is locked too.
     rig.api.set_get("/api/server", json!({"dir": "C:\\Code\\server", "state": "starting", "eula": true, "memoryMb": 6144, "javaArgs": "", "props": null}));
     rig.wait(3.0);
     assert_eq!(rig.home().notes().1, "The server is running: settings can change once it is stopped.");
@@ -248,7 +226,6 @@ fn h10_server_fields_and_locks() {
     assert_eq!(rig.app.ui().focused(), None);
 }
 
-/// H11: the whitelist switch saves at once.
 #[test]
 fn h11_whitelist() {
     let mut rig = Rig::new(1400, 940, true);
@@ -262,14 +239,12 @@ fn h11_whitelist() {
     assert!(rig.says("Saved."));
 }
 
-/// H12: the server is asked every 3 s while Home shows, never while the preview does, and both again on the way back.
 #[test]
 fn h12_polls() {
     let mut rig = Rig::new(1400, 940, true);
     let n = rig.api.count("GET", "/api/server");
     rig.wait(3.0);
     assert_eq!(rig.api.count("GET", "/api/server"), n + 1);
-    // To the preview tool: nothing is asked.
     let preview = rig.app.ids().tools[1];
     rig.click(preview);
     assert_eq!(rig.app.state().mode, Mode::Preview);
@@ -282,7 +257,6 @@ fn h12_polls() {
     assert!(rig.api.count("GET", "/api/server") > n && rig.api.count("GET", "/api/profiles") > p, "back on Home it asks again");
 }
 
-/// H13: the folders.
 #[test]
 fn h13_folders() {
     let mut rig = Rig::new(1400, 940, true);
@@ -298,7 +272,6 @@ fn h13_folders() {
     assert_eq!(rig.api.count("POST", "/api/server/folder"), 1);
 }
 
-/// H14: everything asked went to the fake, and the helper builds no real api.
 #[test]
 fn h14_only_the_fake_is_asked() {
     let mut rig = Rig::new(1400, 940, true);
@@ -310,8 +283,6 @@ fn h14_only_the_fake_is_asked() {
     assert!(!helper.contains(&["Api", "::new"].concat()), "the helper never builds the real api");
 }
 
-/// N1: a press on a profile's line opens its page, with the title line (its name and the back action); Back returns to
-/// Home. A press on the Play button is the button's alone.
 #[test]
 fn n1_a_profile_line_opens_its_page_and_back_returns() {
     use outpost_tools::pages::Page;
@@ -338,8 +309,6 @@ fn n1_a_profile_line_opens_its_page_and_back_returns() {
     assert!(again.contains("PROFILES"), "Home is back");
 }
 
-/// N2: the server's line opens the server's page, and the pages stack: the page that adds a mod sits over the profile's,
-/// and Back leaves one at a time. The set-up has no title line.
 #[test]
 fn n2_pages_stack_and_back_pops_one() {
     use outpost_tools::pages::Page;
@@ -352,7 +321,6 @@ fn n2_pages_stack_and_back_pops_one() {
     rig.click(back);
     assert_eq!(rig.home().page(), None);
     open_profile(&mut rig, "exploration");
-    // The page that adds a mod is pushed over it (by the profile screen's own action, once it has one).
     let mut home = outpost_tools::home::LauncherHome::new(outpost_tools::bridge::Bridge::inline(std::sync::Arc::new(outpost_tools::fake::fixture())), outpost_tools::home::Calendar::fixed());
     preview::Home::poll(&mut home, 0.0, true);
     home.open(Page::Profile("exploration".into()));
@@ -366,7 +334,6 @@ fn n2_pages_stack_and_back_pops_one() {
     assert_eq!(home.page(), Some(&Page::Setup));
 }
 
-/// N3: every page draws, in the shell: the add-a-mod page's title says the profile, the set-up has no title line.
 #[test]
 fn n3_every_page_draws_in_the_shell() {
     use outpost_tools::pages::Page;

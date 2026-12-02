@@ -1,11 +1,3 @@
-//! A real run of the world preview from the native launcher, as its window makes one: the runs `main` gives the
-//! preview tool (`outpost_tools::runs`), the engine in this process (world_preview::run), Generate pressed on the
-//! form. Seed cap-1 over 65 536 blocks with a point every 64 blocks, the widest run the pack needs.
-//!
-//! Ignored by default: it starts a game server, takes minutes and writes into the preview folders of the launcher's
-//! config. `OUTPOST_REPO` names the pack repository (its `pack/` and `scripts/common.ps1`); without it, "skipped".
-//! `cargo test --release --test real_run -- --ignored --nocapture` prints the steps as they come.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -38,7 +30,6 @@ fn a_real_run_cap_1_over_65536_blocks_every_64() {
         s.mode = Mode::Preview;
         s.options = Slide::settled(true);
         s.seed = "cap-1".to_string();
-        // 65 536 blocks in 16-block points, at the detail of 64 blocks (the first of the detail tabs).
         s.samples = 4096;
         s.detail = 0;
     }

@@ -1,17 +1,3 @@
-//! The launcher's Home (index.html's `#launcher` and its script, `load` to `saveServer`): the profiles and the dev server, in two
-//! parts that fill the window, drawn with mere-ui and answered by the api through a `Bridge`.
-//!
-//! Layout (boards A1 and A3): two columns that widen continuously up to a cap of 880 px (`COLUMNS_MAX`), then stay
-//! centred; under `STACK_BELOW` the two parts are stacked in one column. Each part is a section with its action at
-//! the right end of its head (it does not fold), and its lines open its page: a press on a profile's line or on the
-//! server's opens that page (`pages`), the Play and Start buttons keeping their own press.
-//!
-//! Home is the floor of a stack of pages (`pages::Page`): `open` pushes one, the back action pops it. A page is drawn
-//! inside `page_frame`, which gives it the title line and its width.
-//!
-//! The build only reads the pointer and the keys, and records what was asked (`Want`); `act` does it, after the
-//! build, so that a build never waits on the api. Answers are taken by `poll`.
-
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -21,23 +7,13 @@ use mere_layout::{Align, Dim, Display, Edges, Margin, Overflow, Side, Style, Tra
 use mere_ui::tokens::{CONTROL, FRAME, GAP, GAP_TIGHT, GAP_WIDE, INSET, INSET_TIGHT, REGION};
 use mere_ui::{ActionLook, ActionOpts, FieldOpts, FieldResp, IconLook, IconOpts, Id, NumberOpts, NumberSpec, TextLook, ToggleOpts, Tone, Ui};
 
-/// The widest the two columns grow together (board A1): a line read across a whole wide screen loses the link between
-/// its name and its button.
 pub const COLUMNS_MAX: f32 = 880.0;
-/// Under this width of the window the two parts are stacked (board A3 is 800 px wide, board A1 1400). The boards do not
-/// give the width where it changes: to validate.
 pub const STACK_BELOW: f32 = 860.0;
-/// The gap between the two columns.
 pub const COLUMNS_GAP: f32 = REGION;
-/// The width of the memory field and of the whitelist toggle, which line up: two digits and a unit fit, on the 4 px grid.
 pub const SHORT_W: f32 = 56.0;
-/// The height of the Java arguments' field: room for two lines, on the 4 px grid.
 pub const JAVA_H: f32 = 52.0;
-/// Every control of Home is a control's height, the select's own: a field's and the toggle's padding count the
-/// frame, around the 18 px line (`FRAME + INSET_TIGHT` above and below makes `CONTROL`).
 const PAD_V: f32 = FRAME + INSET_TIGHT;
 const _: () = assert!(18.0 + 2.0 * PAD_V == CONTROL);
-/// How long a server still running after its stop was taken holds the stop button, in seconds.
 const STOP_WAIT: f64 = 30.0;
 use preview::{AccountAsk, AccountEntry, AccountMenu, Home};
 use preview::PAGE;
@@ -51,11 +27,9 @@ use crate::pages::{self, Page};
 use crate::skin_view::{self, SkinView};
 use crate::text;
 
-/// What time is, for the line under a profile: the real one, or a fixed one for pictures.
 #[derive(Copy, Clone)]
 pub struct Calendar {
     pub now_ms: fn() -> i64,
-    /// The local calendar day, in days since 1970, of a time in ms.
     pub day: fn(i64) -> i64,
 }
 
@@ -67,13 +41,11 @@ impl Calendar {
         Calendar { now_ms: now, day: launcher::system::local_day }
     }
 
-    /// 2026-11-15 12:00 UTC (see `fake::FIXED_NOW_MS`), the days counted in UTC.
     pub fn fixed() -> Calendar {
         Calendar { now_ms: || crate::fake::FIXED_NOW_MS, day: |ms| ms.div_euclid(86_400_000) }
     }
 }
 
-/// Where the parts of Home stood in the last build, for tests.
 #[derive(Clone, Debug)]
 pub struct HomeIds {
     pub scroll: Id,
@@ -94,7 +66,6 @@ pub struct HomeIds {
     pub note: Id,
     pub server_row: Id,
     pub server_play: Id,
-    /// Each server line of Home, in the order of the list (`profile` holds the server's id).
     pub server_rows: Vec<RowIds>,
     pub new_profile: Id,
     pub from_file: Id,
@@ -158,7 +129,6 @@ pub struct RowIds {
     pub play: Id,
 }
 
-/// A launch this window follows (the page's `launching`).
 #[derive(Clone, Debug)]
 struct Launching {
     id: String,
@@ -179,7 +149,6 @@ struct ServerForm {
     motd: String,
 }
 
-/// What a field held when it got the keyboard: it saves only when left with another value (the page's `change`).
 #[derive(Clone, Debug, Default)]
 struct Trackers {
     s_memory: Option<f64>,
@@ -191,7 +160,6 @@ struct Trackers {
     s_motd: Option<String>,
 }
 
-/// True when the field was left this frame holding another value than the one it had when it got the keyboard.
 pub(crate) fn left<T: PartialEq + Clone>(slot: &mut Option<T>, before: &T, now: &T, resp: &FieldResp) -> bool {
     if slot.is_none() && (resp.focused || resp.blurred) {
         *slot = Some(before.clone());
@@ -202,7 +170,6 @@ pub(crate) fn left<T: PartialEq + Clone>(slot: &mut Option<T>, before: &T, now: 
     false
 }
 
-/// What a failed answer says: the api's own sentence, or that the request failed.
 fn said(d: &Done) -> String {
     d.body["error"].as_str().map(String::from).unwrap_or_else(|| text::FAILED.to_string())
 }
@@ -211,17 +178,14 @@ fn said(d: &Done) -> String {
 pub(crate) enum Want {
     Play(String),
     OpenProfile(String),
-    /// Open a server's page: the id the api names it by (empty for the dev server).
     OpenServer(String),
     Back,
-    /// Open the page that adds a profile from a file.
     FromFile,
     ServerStart,
     ServerStop,
     ServerSave,
     ServerFolder,
     Mods(pages::add_mod::Ask),
-    /// Accept the Minecraft EULA: the api writes it, on the person's press.
     Eula,
     OpenLink(String),
     Accounts,
@@ -237,40 +201,25 @@ pub struct LauncherHome {
     pub(crate) profiles: Vec<Profile>,
     pub(crate) locked: bool,
     account: Option<String>,
-    /// The account the api named, when it did: `account` says "No account" otherwise, for the bar.
     signed: Option<String>,
-    /// The accounts the api listed, with the one in use; the skins read for them, and the menu drawn from both.
     accounts: Vec<(String, bool)>,
     skins: BTreeMap<String, Option<SkinView>>,
     skin_asked: BTreeSet<String>,
     menu: Arc<AccountMenu>,
     pub(crate) machine_mb: i64,
-    /// What the PC uses now, in MiB.
     pub(crate) used_mb: i64,
-    /// The server the page, the settings and the server requests are about, as the api last described it.
     server: Option<Server>,
-    /// Which server that is: its id for the api, empty for the dev server.
     selected: String,
-    /// Every server of Home's SERVERS section as the api listed them; None while it has not, or when it does not know
-    /// the route (the section then shows the one server above, as the page did).
     servers: Option<Vec<ServerLine>>,
     launching: Option<Launching>,
-    /// The pages above Home, the one shown last.
     stack: Vec<Page>,
-    /// What each page keeps between frames.
     pub pages: pages::Pages,
     sform: ServerForm,
     stopping: bool,
-    /// When the last stop was asked, on the poll's clock.
     stop_asked: f64,
-    /// Why the last stop failed, while the server still runs.
     stop_refused: Option<String>,
-    /// A stop is asked and its answer has not come: a server that stops takes the time it needs to save.
     stop_pending: bool,
-    /// Why the last start was refused, while the server has not started: kept in place of the note a server with no
-    /// settings yet says, which is what a refusal before the first start would otherwise be hidden by.
     start_refused: Option<String>,
-    /// The api's reason for its last 503, while it may still be shown.
     unavailable: Option<String>,
     filled_for: Option<String>,
     status: String,
@@ -279,7 +228,6 @@ pub struct LauncherHome {
     tracks: Trackers,
     wants: Vec<Want>,
     started: bool,
-    /// The set-up was put before Home by the start's answers (once, whichever answer came first).
     setup_offered: bool,
     pending_shown: bool,
     on_screen: bool,
@@ -287,13 +235,9 @@ pub struct LauncherHome {
     next_server: f64,
     next_profiles: f64,
     next_launch: f64,
-    /// The polls asked and not answered yet: the timer does not ask again over a slow answer.
     in_flight: Vec<Tag>,
-    /// The api said the program stands beside a pack repository: only then are the servers asked.
     pack: bool,
-    /// The api said the program has no pack repository (false until it answers).
     pub standalone: bool,
-    /// The api said the program runs from inside a zip.
     pub from_zip: bool,
 }
 
@@ -347,22 +291,18 @@ impl LauncherHome {
         }
     }
 
-    /// Where the parts stood in the last build.
     pub fn ids(&self) -> &HomeIds {
         &self.ids
     }
 
-    /// What the notes under the two parts say now (the profiles', the server's).
     pub fn notes(&self) -> (&str, &str) {
         (&self.status, &self.server_note)
     }
 
-    /// The page shown above Home; None while Home itself is.
     pub fn page(&self) -> Option<&Page> {
         self.stack.last()
     }
 
-    /// Pushes a page above the one shown, as a press on a line (or on a page's own action) does.
     pub fn open(&mut self, page: Page) {
         match &page {
             Page::Profile(id) => pages::profile::open(self, id),
@@ -373,14 +313,12 @@ impl LauncherHome {
         self.stack.push(page);
     }
 
-    /// Leaves the page shown, as its back action does: says nothing more, and asks the profiles again.
     pub fn back(&mut self) {
         self.stack.pop();
         self.say("");
         self.load_profiles();
     }
 
-    /// The id of the profile the page shown is about (its page, or the page that adds a mod to it).
     pub(crate) fn current(&self) -> Option<String> {
         match self.stack.last() {
             Some(Page::Profile(id) | Page::AddMod(id)) => Some(id.clone()),
@@ -388,51 +326,41 @@ impl LauncherHome {
         }
     }
 
-    /// The name of that profile, empty when it is gone.
     pub(crate) fn profile_name(&self) -> String {
         let id = self.current();
         self.profiles.iter().find(|p| Some(&p.id) == id.as_ref()).map(|p| p.name.clone()).unwrap_or_default()
     }
 
-    /// The poll's clock, in seconds.
     pub(crate) fn now(&self) -> f64 {
         self.now
     }
 
-    /// What the page that adds a mod asks of the api, done after the build like the rest.
     pub(crate) fn ask_mods(&mut self, ask: pages::add_mod::Ask) {
         self.wants.push(Want::Mods(ask));
     }
 
-    /// What a page asks of Home: done after its build, as Home's own presses are.
     pub(crate) fn want(&mut self, want: Want) {
         self.wants.push(want);
     }
 
-    /// The server as the api last described it; None until it has.
     pub(crate) fn server_data(&self) -> Option<&Server> {
         self.server.as_ref()
     }
 
-    /// A start or a stop is asked and not over: the server takes no other.
     pub(crate) fn server_working(&self) -> bool {
         self.stopping || self.server.as_ref().is_some_and(Server::busy)
     }
 
-    /// A profile's name by its id; the id itself when the profile is gone.
     pub(crate) fn profile_label(&self, id: &str) -> String {
         self.profiles.iter().find(|p| p.id == id).map_or_else(|| id.to_string(), |p| p.name.clone())
     }
 
-    /// Asks the skin of an account, once for a name: a face does not change while the launcher runs. The name goes into the
-    /// request's path, so only what Mojang allows in one is asked.
     fn ask_skin(&mut self, name: &str) {
         if name.len() <= 16 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && self.skin_asked.insert(name.to_string()) {
             self.send(Tag::Skin(name.to_string()), "GET", &format!("/api/skin?name={name}"), None);
         }
     }
 
-    /// The menu of the accounts: the ones the api listed, or the one the profiles named while it has not listed.
     fn rebuild_menu(&mut self) {
         let listed: Vec<(String, bool)> = if self.accounts.is_empty() { self.signed.iter().map(|a| (a.clone(), true)).collect() } else { self.accounts.clone() };
         let accounts: Vec<AccountEntry> = listed
@@ -450,8 +378,6 @@ impl LauncherHome {
         memory_max(self.machine_mb)
     }
 
-    // ---------- what the api said ----------
-
     pub(crate) fn send(&mut self, tag: Tag, method: &str, path: &str, body: Option<Value>) {
         if matches!(tag, Tag::Profiles | Tag::Server | Tag::Servers | Tag::Launch) {
             self.in_flight.push(tag.clone());
@@ -459,8 +385,6 @@ impl LauncherHome {
         self.bridge.send(tag, method, path, body);
     }
 
-    /// A request about the selected server: the dev server's own route as it is, another server's with its id (in the
-    /// query of a GET, in the body of a POST), so the api tells them apart.
     fn send_server(&mut self, tag: Tag, method: &str, path: &str, body: Option<Value>) {
         if self.selected.is_empty() {
             return self.send(tag, method, path, body);
@@ -474,8 +398,6 @@ impl LauncherHome {
         self.send(tag, method, path, Some(body));
     }
 
-    /// Makes `id` the server the page and the requests are about. What was known of the one before is dropped: the
-    /// next answer fills the page again.
     fn select(&mut self, id: &str) {
         if self.selected == id {
             return;
@@ -490,7 +412,6 @@ impl LauncherHome {
         self.next_server = self.now;
     }
 
-    /// The servers Home lists: the api's list, else the one server it described (the dev server of an api with no list).
     fn server_lines(&self) -> Vec<ServerLine> {
         if let Some(list) = &self.servers {
             return list.clone();
@@ -509,7 +430,6 @@ impl LauncherHome {
             .collect()
     }
 
-    /// True while a poll of this kind is asked and not answered: the timer waits for it rather than asking again.
     fn asking(&self, tag: &Tag) -> bool {
         self.in_flight.contains(tag)
     }
@@ -520,7 +440,6 @@ impl LauncherHome {
     }
 
     fn load_server(&mut self) {
-        // The servers belong to the pack repository: alone, or before the api has said where it stands, none is asked.
         if !self.pack {
             return;
         }
@@ -543,10 +462,8 @@ impl LauncherHome {
         }
         let ok = d.status == 200;
         match d.tag {
-            // `load`.
             Tag::Profiles => {
                 if !ok {
-                    // A departure: the page's first load says nothing.
                     let why = self.failure(&d);
                     self.say(&why);
                     return;
@@ -559,7 +476,6 @@ impl LauncherHome {
                 self.used_mb = p.used_mb;
                 self.signed = p.account.clone();
                 if let Some(name) = p.account.clone() {
-                    // The bar's face: read once, with the first answer that names the account.
                     self.ask_skin(&name);
                 }
                 self.account = Some(p.account.unwrap_or_else(|| text::NO_ACCOUNT.to_string()));
@@ -568,17 +484,14 @@ impl LauncherHome {
                     self.lock();
                 }
             }
-            // `loadServer`.
             Tag::Server => {
                 if !ok {
-                    // The page says nothing; the api's reason when it could not read the pack.
                     if d.status == 503 {
                         let why = self.failure(&d);
                         self.say_server(&why);
                     }
                     return;
                 }
-                // An answer about a server that is no longer the selected one is not for the page.
                 if d.body["id"].as_str().unwrap_or_default() != self.selected {
                     return;
                 }
@@ -588,7 +501,6 @@ impl LauncherHome {
                     self.stopping = false;
                     self.stop_refused = None;
                 }
-                // A stop that was taken but left the server running does not hold the button for ever.
                 if self.stopping && !self.stop_pending && server.state == "running" && self.now - self.stop_asked >= STOP_WAIT {
                     self.stopping = false;
                 }
@@ -600,7 +512,6 @@ impl LauncherHome {
                 }
                 self.lock_server();
             }
-            // Home's list of servers: not an api that lists them leaves the one server's line.
             Tag::Servers => {
                 if !ok {
                     self.servers = None;
@@ -613,7 +524,6 @@ impl LauncherHome {
                 self.available();
                 self.servers = parse_servers(&d.body);
             }
-            // play's follow.
             Tag::Launch => {
                 if !ok {
                     return;
@@ -623,7 +533,6 @@ impl LauncherHome {
                     l.over = matches!(l.state.as_str(), "running" | "prepareFailed" | "stopped" | "failed");
                 }
             }
-            // play.
             Tag::Play(_) => {
                 if ok {
                     self.next_launch = self.now + 1.0;
@@ -634,7 +543,6 @@ impl LauncherHome {
                     self.load_profiles();
                 }
             }
-            // `startServer`.
             Tag::ServerStart => {
                 if ok {
                     self.start_refused = None;
@@ -645,10 +553,8 @@ impl LauncherHome {
                 }
                 self.load_server();
             }
-            // `stopServer`, with the server's own reason (the page says only that it failed).
             Tag::ServerStop => {
                 self.stop_pending = false;
-                // The wait for a server that is still running counts from the answer.
                 self.stop_asked = self.now;
                 if !ok {
                     self.stopping = false;
@@ -658,9 +564,7 @@ impl LauncherHome {
                 }
                 self.load_server();
             }
-            // The profile page's own requests.
             Tag::Instance(_) | Tag::SaveProfile | Tag::Folder | Tag::ModAction(_) | Tag::OpenUrl => pages::profile::done(self, d),
-            // saveServer.
             Tag::SaveServer => match d.status {
                 200 => {
                     self.say_server(text::SAVED);
@@ -679,7 +583,6 @@ impl LauncherHome {
                     self.say_server(&why);
                 }
             }
-            // Accept: the api wrote the line, or says why not; either way the server is read again.
             Tag::Eula => {
                 if !ok {
                     self.say_server(&said(&d));
@@ -708,10 +611,8 @@ impl LauncherHome {
                     self.rebuild_menu();
                 }
             }
-            // A change of account: the profiles and the list are read again, whose answers redraw the bar.
             Tag::AccountUse | Tag::AccountAdd | Tag::AccountSignOut => {
                 if !ok {
-                    // "Not built": the api says what waits for the Microsoft sign-in.
                     let why = if d.status == 501 { said(&d) } else { self.failure(&d) };
                     self.say(&why);
                 }
@@ -720,8 +621,6 @@ impl LauncherHome {
             }
             Tag::PackPick | Tag::PackRead | Tag::PackInstall | Tag::PackInstallState => pages::from_file::done(self, d),
             Tag::Java | Tag::JavaStart | Tag::JavaStop | Tag::Prism | Tag::PrismStart | Tag::PrismStop | Tag::SignIn => pages::setup::done(self, d),
-            // Where the program stands: the servers are asked only beside a pack, and a program run from inside a zip
-            // can do nothing but ask to be extracted.
             Tag::Place => {
                 if !ok {
                     return;
@@ -736,14 +635,11 @@ impl LauncherHome {
                     self.open(Page::Setup);
                 }
             }
-            // The first start: no Java 25 puts the set-up before Home (a person who got somewhere meanwhile is left
-            // where they are). An answer that is not understood leaves Home: the set-up is reachable by what it needs.
             Tag::JavaFound => {
                 if d.status == 200 && d.body["found"] == json!(false) {
                     self.offer_setup();
                 }
             }
-            // Prism missing, or present with no account to play with, puts the set-up before Home as well.
             Tag::PrismFound => {
                 if d.status == 200 && (d.body["found"] == json!(false) || d.body["accounts"] == json!(0)) {
                     self.offer_setup();
@@ -752,8 +648,6 @@ impl LauncherHome {
         }
     }
 
-    /// Puts the set-up before Home, once: the first of the start's answers that needs it does, the others find it
-    /// offered (a person who left it with Later is not asked again, and one who got somewhere meanwhile is left there).
     fn offer_setup(&mut self) {
         if std::mem::replace(&mut self.setup_offered, true) || !self.stack.is_empty() {
             return;
@@ -761,8 +655,6 @@ impl LauncherHome {
         self.open(Page::Setup);
     }
 
-    /// What a failed request says: the api's reason when it answered 503 (the pack's scripts/common.ps1 could not
-    /// be read), which is kept to be taken back once the api answers again; that it failed otherwise.
     pub(crate) fn failure(&mut self, d: &Done) -> String {
         if d.status != 503 {
             return text::FAILED.to_string();
@@ -772,7 +664,6 @@ impl LauncherHome {
         why
     }
 
-    /// The api answers again: a 503 reason still shown is no longer so.
     fn available(&mut self) {
         let Some(why) = self.unavailable.take() else { return };
         if self.status == why {
@@ -783,7 +674,6 @@ impl LauncherHome {
         }
     }
 
-    /// `lock`.
     pub(crate) fn lock(&mut self) {
         if self.locked {
             self.say(text::LOCKED);
@@ -792,11 +682,9 @@ impl LauncherHome {
         }
     }
 
-    /// `lockServer`.
     fn lock_server(&mut self) {
         let Some(server) = &self.server else { return };
         if server.busy() {
-            // Why the last stop failed stays in place of the lock's sentence: it is what the user needs then.
             if self.stop_refused.as_deref() != Some(self.server_note.as_str()) {
                 self.say_server(text::SERVER_LOCKED);
             }
@@ -809,7 +697,6 @@ impl LauncherHome {
         }
     }
 
-    /// `fillServer`.
     fn fill_server(&mut self) {
         let Some(s) = &self.server else { return };
         let p = s.props.clone();
@@ -825,20 +712,16 @@ impl LauncherHome {
         };
     }
 
-    /// True while this profile cannot be played: it runs, or a launch is under way (one at a time).
     pub(crate) fn play_blocked(&self, id: &str) -> bool {
         self.launching.as_ref().is_some_and(|l| !l.over) || self.profiles.iter().any(|p| p.id == id && p.running)
     }
 
-    /// play.
     pub(crate) fn play(&mut self, id: String) {
         self.launching = Some(Launching { id: id.clone(), state: "starting".into(), since: self.now, over: false });
-        // The page awaits the POST before it starts its 1 s follow (`play`): a GET sent now would race it and could read the previous launch.
         self.next_launch = f64::INFINITY;
         self.send(Tag::Play(id.clone()), "POST", &format!("/api/launch/{id}"), None);
     }
 
-    /// `saveServer`.
     fn save_server(&mut self) {
         let f = self.sform.clone();
         let mut body = json!({ "memoryMb": (f.memory * 1024.0).round() as i64, "javaArgs": f.java.trim() });
@@ -854,8 +737,6 @@ impl LauncherHome {
         }
         self.send_server(Tag::SaveServer, "POST", "/api/server/settings", Some(body));
     }
-
-    // ---------- the page ----------
 
     fn lines_of(&self, p: &Profile, clock: f64) -> (String, bool) {
         let followed = self.launching.as_ref().filter(|l| l.id == p.id);
@@ -873,13 +754,11 @@ impl LauncherHome {
         }
     }
 
-    /// A server's line under its name (board A1), and whether it says what is happening now rather than where it stands.
     fn line_of_server(&self, l: &ServerLine) -> (String, bool) {
         let stopping = self.stopping && l.request_id() == self.selected;
         let state = if stopping { "stopping" } else { l.state.as_str() };
         let made = l.made_from.as_ref().map(|p| self.profile_label(p));
         let mut line = text::server_line(state, l.port, l.players, made.as_deref()).unwrap_or_default();
-        // A server made from a profile says so; its page says the EULA, which the dev server's line has to.
         if state == "stopped" && !l.eula && made.is_none() {
             line = text::NO_EULA.to_string();
         }
@@ -890,8 +769,6 @@ impl LauncherHome {
         Style { column: true, min_w: Dim::Px(0.0), ..Style::default() }
     }
 
-    /// What every page above Home is drawn in: a column `max_w` wide at most, centred, with the title line over the page
-    /// (the back action, `title`, `end` at the right end), then what `body` builds. The back action asks to leave the page.
     pub(crate) fn page_frame(&mut self, ui: &mut Ui, max_w: f32, title: &str, end: impl FnOnce(&mut Ui), body: impl FnOnce(&mut LauncherHome, &mut Ui)) {
         let style = Style { column: true, w: Dim::Pct(100.0), max_w: Dim::Px(max_w), margin: Margin::horizontal_auto(), ..Style::default() };
         ui.node("pageColumn", style, |ui| {
@@ -905,7 +782,6 @@ impl LauncherHome {
         });
     }
 
-    /// Home itself: the profiles and the servers, side by side up to the cap, stacked in a narrow window.
     fn home_page(&mut self, ui: &mut Ui, stacked: bool) {
         let columns = if stacked {
             Style { column: true, gap: Vec2::new(0.0, GAP_WIDE), w: Dim::Pct(100.0), ..Style::default() }
@@ -927,13 +803,10 @@ impl LauncherHome {
         });
     }
 
-    /// A column `w` wide at most that holds one half of a page's two columns.
     pub(crate) fn half(&mut self, ui: &mut Ui, w: f32, body: impl FnOnce(&mut LauncherHome, &mut Ui)) {
         ui.node("half", Style { column: true, w: Dim::Pct(100.0), max_w: Dim::Px(w), min_w: Dim::Px(0.0), ..Style::default() }, |ui| body(self, ui));
     }
 
-    /// A `.profile` row's look: `inset` all round, pulled out by as much on each side so that its
-    /// words line up with the column while its lit box overhangs it.
     fn row_style() -> Style {
         Style {
             align_items: Align::Center,
@@ -950,7 +823,6 @@ impl LauncherHome {
         });
     }
 
-    /// A label above its field (`label, .label`): muted, `gap-tight` over it.
     fn label(ui: &mut Ui, words: &str) {
         ui.node("label", Style { margin: Margin { bottom: Side::Px(GAP_TIGHT), ..Margin::default() }, ..Style::default() }, |ui| ui.text(words, TextLook::body(Tone::Muted)));
     }
@@ -1019,8 +891,6 @@ impl LauncherHome {
         resp.expect("the row was built")
     }
 
-    /// The server's part (the second `section.col`): one line for each server, its name, where it stands and its start
-    /// or stop button; a press on the line opens its page.
     fn server_part(&mut self, ui: &mut Ui) {
         let lit = ui.theme().tint();
         let lines = self.server_lines();
@@ -1037,12 +907,10 @@ impl LauncherHome {
                 }
             },
             |ui| {
-                // Without the pack repository there is no server to list or to make: one sentence says so.
                 if alone {
                     ui.paragraph(text::SERVERS_NEED_PACK, TextLook::small(Tone::Muted));
                     return;
                 }
-                // Before the api has answered, the one line a server has: its name and nothing to press.
                 if lines.is_empty() {
                     ui.node("serverRow", Self::row_style(), |ui| Self::who(ui, text::SERVER_NAME, "", false));
                 }
@@ -1054,7 +922,6 @@ impl LauncherHome {
                     let mut ids = RowIds { profile: l.id.clone(), row: Id::ROOT, play: Id::ROOT };
                     let row = ui.hover_action(&format!("server-{}", l.id), Self::row_style(), lit, |ui| {
                         Self::who(ui, name, &words, now);
-                        // Start once at a time; stop only a server that is ready to hear it (`renderServer`).
                         let r = if running {
                             let r = ui.icon_action("stop", &icons().stop, IconLook::Square, IconOpts { disabled: off, ..IconOpts::default() });
                             ui.title(r.id, text::STOP_SERVER);
@@ -1091,7 +958,6 @@ impl LauncherHome {
         self.server_note_under(ui);
     }
 
-    /// What the server's last request said, under its part.
     pub(crate) fn server_note_under(&mut self, ui: &mut Ui) {
         if !self.server_note.is_empty() {
             let note = self.server_note.clone();
@@ -1099,8 +965,6 @@ impl LauncherHome {
         }
     }
 
-    /// The server's settings, as Home showed them in place: the form of the server's page until its screen replaces it,
-    /// and the note under it.
     pub(crate) fn server_form(&mut self, ui: &mut Ui) {
         if self.server.is_some() {
             self.server_fields(ui);
@@ -1108,7 +972,6 @@ impl LauncherHome {
         self.server_note_under(ui);
     }
 
-    /// `#server-fields`.
     fn server_fields(&mut self, ui: &mut Ui) {
         let max = self.mem_max();
         let (busy, props) = self.server.as_ref().map_or((false, false), |s| (s.busy(), s.props.is_some()));
@@ -1116,7 +979,6 @@ impl LauncherHome {
         let dir = self.server.as_ref().map(|s| s.dir.clone()).unwrap_or_default();
         let fields = Style { column: true, gap: Vec2::new(0.0, GAP_WIDE), pad: Edges::new(GAP_WIDE, 0.0, 0.0, 0.0), ..Style::default() };
         let half = Style { column: true, grow: 1.0, shrink: 1.0, basis: Dim::Px(0.0), min_w: Dim::Px(0.0), ..Style::default() };
-        // The pairs keep the fields' own vertical gap across, so the fields stand on one even grid.
         let pair = Style { gap: Vec2::new(GAP_WIDE, 0.0), ..Style::default() };
         ui.node("fields", fields, |ui| {
             Self::field(ui, "memory", text::MEMORY, |ui| {
@@ -1143,7 +1005,6 @@ impl LauncherHome {
                     self.wants.push(Want::ServerSave);
                 }
             });
-            // One number of a pair: its words, its range, and where it is kept.
             macro_rules! number {
                 ($ui:expr, $key:expr, $words:expr, $min:expr, $max:expr, $value:ident, $track:ident, $id:ident) => {
                     $ui.node($key, half, |ui| {
@@ -1169,7 +1030,6 @@ impl LauncherHome {
                 number!(ui, "players", text::MAX_PLAYERS, 1.0, 100.0, players, s_players, s_players);
                 number!(ui, "port", text::PORT, 1024.0, 65535.0, port, s_port, s_port);
             });
-            // `.toggle`.
             ui.node("toggle", Style { align_items: Align::Center, gap: Vec2::new(GAP, 0.0), ..Style::default() }, |ui| {
                 ui.node("label", Style { grow: 1.0, ..Style::default() }, |ui| ui.text(text::WHITELIST, TextLook::body(Tone::Muted)));
                 let opts = ToggleOpts { min_w: Dim::Px(SHORT_W), pad: Edges::vh(PAD_V, FRAME + INSET), disabled: off };
@@ -1202,7 +1062,6 @@ impl LauncherHome {
 impl Home for LauncherHome {
     fn build(&mut self, ui: &mut Ui, size: Vec2) {
         self.ids = HomeIds::default();
-        // The page's `#launcher`: a column that scrolls when it is taller than the window.
         let scroll = Style {
             column: true,
             grow: 1.0,
@@ -1214,7 +1073,6 @@ impl Home for LauncherHome {
         };
         let mut y = self.scroll_y;
         let r = ui.scroll("home", &mut y, scroll, mere_ui::ScrollOpts { fade: 0.0 }, |ui| {
-            // `.page` without its cap and its 860 padding change; the top is the preview's.
             let page = Style { column: true, pad: PAGE.pad, ..Style::default() };
             self.ids.page = ui.node("homePage", page, |ui| match self.stack.last().cloned() {
                 None => self.home_page(ui, size.x < STACK_BELOW),
@@ -1235,29 +1093,24 @@ impl Home for LauncherHome {
             return paged;
         }
         let mut wants = std::mem::take(&mut self.wants);
-        // The same thing asked twice in one build is asked once.
         let mut seen: Vec<Want> = Vec::new();
         wants.retain(|w| {
             let dup = seen.contains(w);
             seen.push(w.clone());
             !dup
         });
-        // A save goes before any navigation: the page's change event fires on mousedown, before the click, and a press and release in one frame would otherwise let Back drop the edit.
         wants.sort_by_key(|w| !matches!(w, Want::ServerSave));
         for want in wants {
             match want {
-                // play.
                 Want::Play(id) => self.play(id),
                 Want::OpenProfile(id) => self.open(Page::Profile(id)),
                 Want::OpenServer(id) => {
                     self.select(&id);
                     self.open(Page::Server);
                 }
-                // The page's `back` listener.
                 Want::Back => self.back(),
                 Want::FromFile => self.open(Page::FromFile),
                 Want::ServerStart => self.send_server(Tag::ServerStart, "POST", "/api/server/start", None),
-                // stopServer.
                 Want::ServerStop => {
                     self.stopping = true;
                     self.stop_asked = self.now;
@@ -1267,7 +1120,6 @@ impl Home for LauncherHome {
                 }
                 Want::ServerSave => self.save_server(),
                 Want::ServerFolder => self.send_server(Tag::ServerFolder, "POST", "/api/server/folder", None),
-                // Not a server's own request: the servers folder is one for all of them.
                 Want::Mods(ask) => pages::add_mod::act(self, ask),
                 Want::Eula => self.send_server(Tag::Eula, "POST", "/api/server/eula", None),
                 Want::OpenLink(url) => self.send(Tag::OpenLink, "POST", "/api/open-link", Some(json!({ "url": url }))),
@@ -1284,7 +1136,6 @@ impl Home for LauncherHome {
         self.now = now;
         self.on_screen = on_screen;
         let mut wanted = false;
-        // The first look at both, whatever tool shows (the page's `Promise.all` of `load`, `loadServer` and `loadModes`).
         if !self.started {
             self.started = true;
             self.send(Tag::JavaFound, "GET", "/api/java/found", None);
@@ -1311,19 +1162,16 @@ impl Home for LauncherHome {
             wanted |= pages::setup::poll(self, now);
             wanted |= pages::from_file::poll(self, now);
             wanted |= pages::add_mod::poll(self, now);
-            // A stand-in for the page's reload on window focus (its `focus` listener): mere_app has no such event.
             if now >= self.next_profiles && !self.asking(&Tag::Profiles) {
                 self.load_profiles();
                 wanted = true;
             }
         }
-        // The launch is followed whatever the tool (`play`'s follow).
         if self.launching.as_ref().is_some_and(|l| !l.over) && now >= self.next_launch && !self.asking(&Tag::Launch) {
             self.next_launch = now + 1.0;
             self.send(Tag::Launch, "GET", "/api/launch", None);
             wanted = true;
         }
-        // Answers that came back at once (Inline) are taken now.
         for d in self.bridge.take() {
             self.done(d);
             wanted = true;
@@ -1361,7 +1209,6 @@ impl Home for LauncherHome {
         self.account.clone()
     }
 
-    /// The set-up stands before Home: no tools and no account in the bar (boards E1 and E2).
     fn bare_bar(&self) -> bool {
         self.page() == Some(&Page::Setup)
     }

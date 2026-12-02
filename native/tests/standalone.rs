@@ -1,6 +1,3 @@
-//! A copy with no pack repository, over the fake api: Home's Servers say they are not available and ask nothing, and a
-//! program run from inside a zip says to extract it first.
-
 mod common;
 
 use std::sync::Arc;
@@ -10,7 +7,6 @@ use outpost_tools::fake::{fixture, standalone};
 use outpost_tools::pages::Page;
 use outpost_tools::text;
 
-/// Whether the page says a sentence, whatever lines it wrapped to.
 fn said(rig: &Rig, sentence: &str) -> bool {
     let all: Vec<String> = rig.texts().into_iter().map(|t| t.1).collect();
     all.join(" ").split_whitespace().collect::<Vec<_>>().join(" ").contains(sentence)

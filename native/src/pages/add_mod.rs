@@ -1,23 +1,3 @@
-//! The page that adds a mod to a profile (board B4): a search of Modrinth for the profile's game version and Fabric, an
-//! action to add a file, and the results, one line each in the kit's list line (the same widget as the profile's mods,
-//! so a mod looks the same here and there): its name and version, its description under it, the version it would be
-//! updated to with Update, a muted check with Added for a mod the profile has, Add for the others, and an icon that
-//! opens its page on Modrinth. A mod added with another says so under the line of the mod that was asked for.
-//!
-//! What the page asks of the api (the real one answers in `app/src/api/mods.rs`, the fake in `fake.rs` answers the same
-//! for the tests).
-//!   POST /api/mods/search {profile, query}  -> {mods: [{id, title, description, version, url, state, newVersion}]}
-//!        `state` is "add", "added" or "update"; `version` is the profile's when it has the mod, else the one to add.
-//!        {stale: true} instead when a newer search overtook this one on the api's side: the page drops it.
-//!   POST /api/mods/add {profile, mod}       -> {added: [{id, title, version, neededBy}]}  (the mod, then what it needs)
-//!   POST /api/mods/update {profile, mod}    -> {}
-//!   POST /api/mods/file {profile}           -> {}  (the api asks for the file, adds it as it is; {} too when none is chosen)
-//!   POST /api/mods/open {url}               -> {}  (opens a page of Modrinth in the browser)
-//! A failure is an `error` sentence with its status, shown under the search.
-//!
-//! Typing does not ask at each key: the page waits `PAUSE` seconds after the last one, then asks once for what the
-//! field holds. An answer to a query the field no longer holds is dropped, so an old answer never replaces a newer one.
-
 use std::sync::OnceLock;
 
 use mere_math::Vec2;
@@ -31,11 +11,8 @@ use crate::home::LauncherHome;
 use crate::pages::Page;
 use crate::text;
 
-/// The page's width.
 pub const WIDTH: f32 = 760.0;
-/// How long the field stays quiet, in seconds, before the page asks for what it holds.
 pub const PAUSE: f64 = 0.3;
-/// The search field's width: 48 characters of the body text (board B4).
 pub const FIELD_W: f32 = 346.0;
 
 const CHECK: &str = "M4 12h2v2H4zM6 14h2v2H6zM8 16h2v2H8zM10 14h2v2h-2zM12 12h2v2h-2zM14 10h2v2h-2zM16 8h2v2h-2zM18 6h2v2h-2z";
@@ -50,7 +27,6 @@ fn icon(cell: &'static OnceLock<Icon>, path: &str) -> &'static Icon {
     })
 }
 
-/// What a result line offers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mark {
     Add,
@@ -58,7 +34,6 @@ pub enum Mark {
     Update,
 }
 
-/// One result of the search.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
     pub id: String,
@@ -82,32 +57,22 @@ impl Found {
     }
 }
 
-/// What the page asks of the api; it comes back with the answer as a `Tag`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
-    /// The search for this query.
     Search(String),
-    /// Add the mod with this id, and what it needs.
     Add(String),
     Update(String),
-    /// A page of Modrinth, by its address.
     Open(String),
-    /// A mod as a file.
     File,
 }
 
-/// What the page keeps between frames.
 #[derive(Default)]
 pub struct State {
     pub query: String,
     pub found: Vec<Found>,
-    /// What was added with a mod, by the mod's id: said under its line.
     pub came_with: Vec<(String, String)>,
-    /// The mods an add or an update is under way for.
     pub busy: Vec<String>,
-    /// One sentence under the search: why there is no list.
     pub note: String,
-    /// When the search for the field's words is asked, on the poll's clock: set by a key, cleared by the ask.
     due: Option<f64>,
     focus: bool,
 }
@@ -116,18 +81,15 @@ fn said(d: &Done) -> String {
     d.body["error"].as_str().map(String::from).unwrap_or_else(|| text::FAILED.to_string())
 }
 
-/// The page is pushed: a clean state, the field ready to type in, and Modrinth's list asked.
 pub fn opened(home: &mut LauncherHome) {
     home.pages.add_mod = State { focus: true, ..State::default() };
     home.ask_mods(Ask::Search(String::new()));
 }
 
-/// When the page next asks, on the poll's clock; None when no key waits for its pause.
 pub(crate) fn due(home: &LauncherHome) -> Option<f64> {
     matches!(home.page(), Some(Page::AddMod(_))).then_some(home.pages.add_mod.due).flatten()
 }
 
-/// Asks for what the field holds once its pause is over; true when it asked.
 pub(crate) fn poll(home: &mut LauncherHome, now: f64) -> bool {
     if !due(home).is_some_and(|d| now >= d) {
         return false;
@@ -137,11 +99,9 @@ pub(crate) fn poll(home: &mut LauncherHome, now: f64) -> bool {
     true
 }
 
-/// Does what the build asked, with the profile the page is about.
 pub fn act(home: &mut LauncherHome, ask: Ask) {
     let Some(profile) = home.current() else { return };
     if matches!(ask, Ask::Search(_)) {
-        // Whatever the ask came from, the words are on their way: no key's pause is left to ask them again.
         home.pages.add_mod.due = None;
     }
     let (path, body) = match &ask {
@@ -154,13 +114,11 @@ pub fn act(home: &mut LauncherHome, ask: Ask) {
     home.send(Tag::Mods(ask), "POST", path, Some(body));
 }
 
-/// What the api answered.
 pub fn done(home: &mut LauncherHome, ask: Ask, d: &Done) {
     let ok = d.status == 200;
     match ask {
         Ask::Search(query) => {
             let state = &mut home.pages.add_mod;
-            // An answer to a query the field no longer holds is out of date.
             if query.trim() != state.query.trim() || d.body["stale"].as_bool() == Some(true) {
                 return;
             }
@@ -184,7 +142,6 @@ pub fn done(home: &mut LauncherHome, ask: Ask, d: &Done) {
                 let sentence = text::came_with(dep["title"].as_str().unwrap_or_default(), dep["neededBy"].as_str().unwrap_or_default());
                 state.came_with.push((id.clone(), sentence));
             }
-            // The lines say what the profile has now.
             let query = state.query.clone();
             home.ask_mods(Ask::Search(query));
         }
@@ -220,7 +177,6 @@ pub fn build(home: &mut LauncherHome, ui: &mut Ui) {
     });
 }
 
-/// The search field and, at the right end, the action that takes a file.
 fn search_bar(home: &mut LauncherHome, ui: &mut Ui) {
     let bar = Style { align_items: Align::Center, gap: Vec2::new(GAP_WIDE, 0.0), pad: Edges::new(0.0, 0.0, GAP, 0.0), w: Dim::Pct(100.0), ..Style::default() };
     ui.node("bar", bar, |ui| {
@@ -238,7 +194,6 @@ fn search_bar(home: &mut LauncherHome, ui: &mut Ui) {
     });
 }
 
-/// One result: the kit's list line, its parts from what the search said.
 fn result(home: &mut LauncherHome, ui: &mut Ui, found: &Found) {
     static CHECK_ICON: OnceLock<Icon> = OnceLock::new();
     static EXTERNAL_ICON: OnceLock<Icon> = OnceLock::new();

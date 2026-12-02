@@ -1,6 +1,3 @@
-//! The README's pictures (docs\shots): each screen, dark and light, from the fake api and the fixed date. They go to
-//! target\tmp as `readme-<screen>-<theme>.png`; nothing here reads the machine, the network or a real profile.
-
 mod common;
 
 use std::sync::Arc;
@@ -16,7 +13,6 @@ use preview::Home;
 use preview::world::World;
 use serde_json::json;
 
-/// The whole app at 1400 x 940 with `pages` opened over Home one after the other, drawn in `dark` or light.
 fn screen(api: Arc<FakeApi>, pages: &[Page], dark: bool) -> Rig {
     let theme = if dark { Theme::dark() } else { Theme::light() };
     let (w, h) = preview::min_size_px((1400, 940));
@@ -35,12 +31,10 @@ fn screen(api: Arc<FakeApi>, pages: &[Page], dark: bool) -> Rig {
     rig.frame();
     rig.frame();
     rig.wait(1.0);
-    // Out of the way of every widget, so that nothing is lit.
     rig.hover_at(Vec2::new(5.0, 930.0));
     rig
 }
 
-/// A fake whose Java is found, for the set-up's later steps.
 fn java_found() -> Arc<FakeApi> {
     let api = Arc::new(fixture());
     with_accounts(&api);
@@ -49,7 +43,6 @@ fn java_found() -> Arc<FakeApi> {
     api
 }
 
-/// The set-up over a Java that is there: it takes a few polls to ask Java, then Prism, so the clock is moved on.
 fn later_step(api: Arc<FakeApi>, dark: bool) -> Rig {
     let mut rig = screen(api, &[Page::Setup], dark);
     rig.wait(3.0);

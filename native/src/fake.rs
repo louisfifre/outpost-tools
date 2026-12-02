@@ -1,6 +1,3 @@
-//! A stand-in for the api, for tests and for `--shot`: it answers from a table and remembers what it was asked.
-//! Nothing here starts a process or reads a file.
-
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -8,17 +5,12 @@ use serde_json::{Value, json};
 
 use crate::bridge::{Answer, Backend};
 
-/// 2026-11-15 12:00 UTC by the brief's own words (the number lies on 2026-11-21: only the days between it and the
-/// last play count, so the pictures do not depend on the date).
 pub const FIXED_NOW_MS: i64 = 1_795_262_400_000;
 
 #[derive(Default)]
 pub struct FakeApi {
-    /// The status and JSON a GET answers, by path; 404 and {} when not set.
     gets: Mutex<BTreeMap<String, (u16, Value)>>,
-    /// The status and body a POST answers, by path; 200 and {} when not set.
     posts: Mutex<BTreeMap<String, (u16, Value)>>,
-    /// Every request: method, path, body text.
     asked: Mutex<Vec<(String, String, String)>>,
 }
 
@@ -26,7 +18,6 @@ impl FakeApi {
     pub fn set_get(&self, path: &str, body: Value) {
         self.set_get_status(path, 200, body);
     }
-    /// A GET that answers status, as the api does when it cannot answer (a 503 with its reason).
     pub fn set_get_status(&self, path: &str, status: u16, body: Value) {
         self.gets.lock().unwrap().insert(path.to_string(), (status, body));
     }
@@ -36,11 +27,9 @@ impl FakeApi {
     pub fn asked(&self) -> Vec<(String, String, String)> {
         self.asked.lock().unwrap().clone()
     }
-    /// How many times `method path` was asked.
     pub fn count(&self, method: &str, path: &str) -> usize {
         self.asked.lock().unwrap().iter().filter(|(m, p, _)| m == method && p == path).count()
     }
-    /// The body of the last `method path`, as JSON.
     pub fn last_body(&self, method: &str, path: &str) -> Option<Value> {
         self.asked.lock().unwrap().iter().rev().find(|(m, p, _)| m == method && p == path).map(|(_, _, b)| serde_json::from_str(b).unwrap_or(Value::Null))
     }
@@ -58,7 +47,6 @@ impl Backend for FakeApi {
     }
 }
 
-/// The two profiles and the stopped server of the pictures and the tests.
 pub fn fixture() -> FakeApi {
     let api = FakeApi::default();
     api.set_get(
@@ -82,7 +70,6 @@ pub fn fixture() -> FakeApi {
         }),
     );
     api.set_get("/api/launch", json!({"id": null, "state": "none"}));
-    // Prism is there with one account: the set-up does not open, and every picture stays as it was.
     prism_present(&api, 1, false);
     api.set_get("/api/place", json!({"pack": true, "fromZip": false, "data": ""}));
     api.set_get("/api/mods/exploration", exploration_mods());
@@ -90,8 +77,6 @@ pub fn fixture() -> FakeApi {
     api
 }
 
-/// The profile page's board (B1): Exploration's game version, Fabric with a newer one, and its fourteen mods, three of
-/// them with a newer version and the last a file dropped in by hand (no page, no update).
 pub fn exploration_mods() -> Value {
     let list = [
         ("sodium", "Sodium", "0.7.1", Some("0.7.3")),
@@ -117,14 +102,11 @@ pub fn exploration_mods() -> Value {
     })
 }
 
-/// One result of the search of Modrinth, as the page that adds a mod reads it.
 pub fn found(id: &str, title: &str, description: &str, version: &str, state: &str, new_version: &str) -> Value {
     json!({"id": id, "title": title, "description": description, "version": version, "state": state, "newVersion": new_version,
            "url": format!("https://modrinth.com/mod/{id}")})
 }
 
-/// The list the page that adds a mod shows before any search (board B4): Sodium and Lithium to update, Iris added,
-/// four to add. `mod_menu` is the state of Mod Menu; adding it brings Fabric API (`mod_menu_added`).
 pub fn mods_fixture(api: &FakeApi, mod_menu: &str) {
     api.set_post(
         "/api/mods/search",
@@ -141,7 +123,6 @@ pub fn mods_fixture(api: &FakeApi, mod_menu: &str) {
     );
 }
 
-/// What adding Mod Menu answers: the mod, then Fabric API, which it needs.
 pub fn mod_menu_added(api: &FakeApi) {
     api.set_post(
         "/api/mods/add",
@@ -153,8 +134,6 @@ pub fn mod_menu_added(api: &FakeApi) {
     );
 }
 
-/// A skin's pixels (64 x 64, RGBA rows) in the manner of the boards' player: `hair` over a plain face, a teal shirt, blue trousers.
-/// The head's front is the 8 x 8 of board A2's face; the hat and the outer layers are clear.
 pub fn sample_skin(hair: u32) -> Vec<u8> {
     let rgb = |c: u32| [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255];
     let mut px = vec![0u8; 64 * 64 * 4];
@@ -167,7 +146,6 @@ pub fn sample_skin(hair: u32) -> Vec<u8> {
         }
     };
     let (skin, shirt, blue, shoe) = (rgb(0xc69a73), rgb(0x2b8a9a), rgb(0x32349a), rgb(0x4b4b4b));
-    // The head's front: hair over the top two rows and the sides of the third, eyes, nose and mouth.
     fill(8, 8, 8, 8, skin);
     fill(8, 8, 8, 2, rgb(hair));
     fill(8, 10, 1, 1, rgb(hair));
@@ -177,7 +155,6 @@ pub fn sample_skin(hair: u32) -> Vec<u8> {
     }
     fill(11, 13, 2, 1, rgb(0x9c6e4f));
     fill(10, 14, 4, 1, rgb(0x7a4a33));
-    // The body's front, the two arms' (shirt to the wrist, then the hand) and the two legs' (trousers, then the shoe).
     fill(20, 20, 8, 12, shirt);
     for (x, y) in [(44, 20), (36, 52)] {
         fill(x, y, 4, 9, shirt);
@@ -190,7 +167,6 @@ pub fn sample_skin(hair: u32) -> Vec<u8> {
     px
 }
 
-/// The two accounts of board A2 with their skins, for the bar's menu.
 pub fn with_accounts(api: &FakeApi) {
     use crate::skin_view::base64_encode;
     api.set_get("/api/accounts", json!({"accounts": [{"name": "PlayerOne", "inUse": true}, {"name": "SecondAccount", "inUse": false}]}));
@@ -199,8 +175,6 @@ pub fn with_accounts(api: &FakeApi) {
     }
 }
 
-/// The server of board C1: Test server, made from Exploration (three of its mods left out) and the world project
-/// Tectonic islands, its EULA not accepted yet.
 pub fn board_server(api: &FakeApi) {
     api.set_get(
         "/api/server",
@@ -212,8 +186,6 @@ pub fn board_server(api: &FakeApi) {
     );
 }
 
-/// Home's servers of board A1: Friday world running with two players, Test server stopped and made from Exploration. Each
-/// one's own description answers where the api answers it, by its id in the query (`%20` for a space).
 pub fn board_servers(api: &FakeApi) {
     api.set_get(
         "/api/servers",
@@ -238,54 +210,42 @@ pub fn board_servers(api: &FakeApi) {
     );
 }
 
-/// A copy with no pack repository (`pack` false), and whether it runs from inside a zip.
 pub fn standalone(api: &FakeApi, from_zip: bool) {
     api.set_get("/api/place", json!({"pack": false, "fromZip": from_zip, "data": ""}));
 }
 
-/// The Java step of the first start (`/api/java`): no Java on the PC, a download of `size` bytes on offer.
 pub fn java_missing(api: &FakeApi, size: u64) {
     api.set_get("/api/java", json!({"state": "missing", "size": size}));
-    // What the app reads at its start (`/api/java/found`): with none, it opens the set-up before Home.
     api.set_get("/api/java/found", json!({"found": false}));
     api.set_post("/api/java/download", 200, json!({}));
     api.set_post("/api/java/stop", 200, json!({}));
 }
 
-/// A Java 25 is on the PC: the app opens on Home.
 pub fn java_present(api: &FakeApi) {
     api.set_get("/api/java/found", json!({"found": true, "version": "25.0.5"}));
 }
 
-/// The Prism step of the first start (`/api/prism`): no Prism, a download of `size` bytes on offer.
 pub fn prism_missing(api: &FakeApi, size: u64) {
     api.set_get("/api/prism", json!({"state": "missing", "size": size, "accounts": 0, "running": false}));
-    // What the app reads at its start (`/api/prism/found`): with none, it opens the set-up before Home.
     api.set_get("/api/prism/found", json!({"found": false, "accounts": 0}));
     api.set_post("/api/prism/download", 200, json!({}));
     api.set_post("/api/prism/stop", 200, json!({}));
 }
 
-/// Prism is there with `accounts` accounts, and `running` says whether a Prism process runs: with no account the app
-/// opens the set-up on its sign-in.
 pub fn prism_present(api: &FakeApi, accounts: u64, running: bool) {
     api.set_get("/api/prism", json!({"state": "found", "version": "11.1.1", "accounts": accounts, "running": running}));
     api.set_get("/api/prism/found", json!({"found": true, "accounts": accounts}));
     api.set_post("/api/prism/sign-in", 200, json!({}));
 }
 
-/// The Prism step while the download runs, `done` bytes of `total` in.
 pub fn prism_downloading(api: &FakeApi, done: u64, total: u64) {
     api.set_get("/api/prism", json!({"state": "downloading", "stage": "downloading", "done": done, "total": total, "accounts": 0, "running": false}));
 }
 
-/// The same step while the download runs, `done` bytes of `total` in.
 pub fn java_downloading(api: &FakeApi, done: u64, total: u64) {
     api.set_get("/api/java", json!({"state": "downloading", "stage": "downloading", "done": done, "total": total}));
 }
 
-/// The page that adds a profile from a file, with a sample pack: the file window answers a path, the file reads as
-/// "Sample Pack" with three mods, and the installation is at its first file.
 pub fn pack_sample(api: &FakeApi) {
     api.set_post("/api/profiles/pick", 200, json!({"path": "C:\\Code\\sample-pack.mrpack"}));
     api.set_post(
@@ -300,17 +260,14 @@ pub fn pack_sample(api: &FakeApi) {
     api.set_get("/api/profiles/install", json!({"state": "installing", "done": 1, "total": 3, "current": "lithium-0.16.2.jar"}));
 }
 
-/// The installation of the sample pack is over: its profile is `sample-pack`.
 pub fn pack_installed(api: &FakeApi) {
     api.set_get("/api/profiles/install", json!({"state": "done", "id": "sample-pack", "name": "Sample Pack"}));
 }
 
-/// The api cannot read the chosen file.
 pub fn pack_unreadable(api: &FakeApi) {
     api.set_post("/api/profiles/read", 422, json!({"error": "unreadable", "why": "This profile file cannot be read: not a zip"}));
 }
 
-/// Add is refused because Prism runs.
 pub fn pack_prism_running(api: &FakeApi) {
     api.set_post("/api/profiles/install", 409, json!({"error": "prism-running"}));
 }

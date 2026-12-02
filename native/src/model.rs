@@ -1,6 +1,3 @@
-//! What the api answers, read from JSON by hand (serde_derive is not available offline), and the small pure
-//! functions of Home: the line under a profile, the order of the list, the memory's limits.
-
 use serde_json::Value;
 use crate::text;
 
@@ -38,9 +35,7 @@ impl Open {
 pub struct Profile {
     pub id: String,
     pub name: String,
-    /// The maximum, in MiB (Prism's MaxMemAlloc).
     pub memory_mb: i64,
-    /// The minimum, in MiB (MinMemAlloc); the api's answer may leave it out: `DEFAULT_MIN_MB` then.
     pub min_memory_mb: i64,
     pub java_args: String,
     pub game_dir: String,
@@ -49,8 +44,6 @@ pub struct Profile {
     pub running: bool,
     pub worlds: Vec<String>,
     pub open: Open,
-    /// The jars the profile holds, and how many the last look at Modrinth found newer; None when the api does not say
-    /// (no look was made yet, for the updates).
     pub mods: Option<usize>,
     pub updates: Option<usize>,
 }
@@ -58,36 +51,29 @@ pub struct Profile {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Profiles {
     pub machine_mb: i64,
-    /// What Windows and the open programs use now, in MiB; 0 when the api does not say.
     pub used_mb: i64,
     pub account: Option<String>,
     pub locked: bool,
     pub profiles: Vec<Profile>,
 }
 
-/// The starting minimum of a profile (memory.rs `START_MIN_GB`: to validate), in MiB.
 pub const DEFAULT_MIN_MB: i64 = 1024;
 
-/// One mod of a profile, as its page lists it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModLine {
     pub id: String,
     pub name: String,
     pub version: String,
-    /// The newer version Modrinth knows for the profile's game version.
     pub latest: Option<String>,
-    /// The mod's page on Modrinth; None for a file dropped in by hand, which has no page and no update.
     pub slug: Option<String>,
 }
 
-/// Fabric in a profile: its version and the newer one, if any. None in `Details::fabric` when it is not installed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FabricState {
     pub version: String,
     pub latest: Option<String>,
 }
 
-/// What the profile's page reads beside the profile: its game version, Fabric and its mods.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Details {
     pub game_version: String,
@@ -109,7 +95,6 @@ impl Details {
                 .unwrap_or_default(),
         }
     }
-    /// How many mods have a newer version.
     pub fn updates(&self) -> usize {
         self.mods.iter().filter(|m| m.latest.is_some()).count()
     }
@@ -125,10 +110,8 @@ pub struct Props {
     pub port: i64,
 }
 
-/// What a server was made from (board C1): a profile, the mods of it a server leaves out, a world project.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MadeFrom {
-    /// The profile's id.
     pub profile: String,
     pub left_out: i64,
     pub world: Option<String>,
@@ -137,7 +120,6 @@ pub struct MadeFrom {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Server {
-    /// The server's name, as the api gives it; empty for the one dev server, which has none.
     pub name: String,
     pub made: Option<MadeFrom>,
     pub dir: String,
@@ -148,24 +130,18 @@ pub struct Server {
     pub props: Option<Props>,
 }
 
-/// One line of Home's SERVERS section, as `/api/servers` gives it (board A1).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ServerLine {
-    /// What the api names the server by; `dev` for the dev server.
     pub id: String,
-    /// Empty for the dev server, which has none.
     pub name: String,
     pub state: String,
     pub eula: bool,
-    /// How many play now, when it runs and the api could count them.
     pub players: Option<i64>,
     pub port: i64,
-    /// The profile's id the server was made from; None for the dev server.
     pub made_from: Option<String>,
 }
 
 impl ServerLine {
-    /// The id the server's own requests carry: none for the dev server, whose routes are the plain ones.
     pub fn request_id(&self) -> String {
         if self.id == "dev" { String::new() } else { self.id.clone() }
     }
@@ -175,7 +151,6 @@ impl ServerLine {
     }
 }
 
-/// The servers `/api/servers` listed; None when it listed none at all (an api that does not know the route).
 pub fn parse_servers(v: &Value) -> Option<Vec<ServerLine>> {
     Some(
         v["servers"]
@@ -198,7 +173,6 @@ fn s(v: &Value, key: &str) -> String {
     v[key].as_str().unwrap_or_default().to_string()
 }
 
-/// A number the way the page reads it: whole or fractional, missing is 0.
 fn n(v: &Value, key: &str) -> i64 {
     v[key].as_i64().or_else(|| v[key].as_f64().map(|f| f as i64)).unwrap_or(0)
 }
@@ -266,13 +240,11 @@ impl Server {
             props,
         }
     }
-    /// `serverBusy`.
     pub fn busy(&self) -> bool {
         matches!(self.state.as_str(), "preparing" | "starting" | "running")
     }
 }
 
-/// The accounts the launcher knows, by name, and which one the game is played with.
 pub fn parse_accounts(v: &Value) -> Vec<(String, bool)> {
     v["accounts"]
         .as_array()
@@ -280,15 +252,11 @@ pub fn parse_accounts(v: &Value) -> Vec<(String, bool)> {
         .unwrap_or_default()
 }
 
-/// The end of a folder's path as the page says it: its last two parts after an ellipsis, the whole path when it has no
-/// more (`...\servers\Test server`).
 pub fn folder_tail(dir: &str) -> String {
     let parts: Vec<&str> = dir.split(['\\', '/']).filter(|p| !p.is_empty()).collect();
     if parts.len() > 2 { format!("\u{2026}\\{}", parts[parts.len() - 2..].join("\\")) } else { dir.to_string() }
 }
 
-/// When, the way the boards say it (A1): the days up to a week, then weeks ("last week", "2 weeks ago"), months ("last
-/// month") and years; what is to come stays in days. Each is `Intl.RelativeTimeFormat('en', { numeric: 'auto' })`'s way.
 pub fn relative_day(days: i64) -> String {
     match days {
         0 => text::TODAY.into(),
@@ -302,26 +270,19 @@ pub fn relative_day(days: i64) -> String {
     }
 }
 
-/// JS `Number.prototype.toFixed` then the unary plus: round half up on the exact value, and a whole number
-/// without its ".0".
 fn to_fixed_plus(v: f64, digits: u32) -> String {
     let scale = 10f64.powi(digits as i32);
-    // Ties exist only for values a binary float holds exactly: x.25 and x.75 at one digit, x.5 at none.
     let tie = (v * scale).fract() == 0.5 && (v * 4.0).fract() == 0.0;
     let text = if tie { format!("{:.*}", digits as usize, ((v * scale).ceil()) / scale) } else { format!("{:.*}", digits as usize, v) };
     let back: f64 = text.parse().unwrap_or(v);
     format!("{back}")
 }
 
-/// "yesterday · 1.7 h played · 3 updates" (`about`, board A1): when it was played, for how long, then what the profile
-/// holds: how many mods have a newer version, else how many mods it has. `days` is the local calendar day of the last
-/// play less today's. A profile never played says only that.
 pub fn about(p: &Profile, days: i64) -> String {
     if p.last_played == 0 {
         return text::NEVER_PLAYED.into();
     }
     let mut parts = vec![relative_day(days)];
-    // Math.round: half up.
     let minutes = (p.played_seconds as f64 / 60.0 + 0.5).floor() as i64;
     if minutes >= 60 {
         parts.push(text::played_hours(&to_fixed_plus(minutes as f64 / 60.0, if minutes < 600 { 1 } else { 0 })));
@@ -332,8 +293,6 @@ pub fn about(p: &Profile, days: i64) -> String {
     parts.join(text::LINE_JOIN)
 }
 
-/// What the profile holds, for its line on Home: "3 updates" when mods have a newer version, else "41 mods", "1 mod" or
-/// "no mods"; nothing when the api does not say.
 pub fn mods_said(p: &Profile) -> Option<String> {
     match (p.updates, p.mods) {
         (Some(u), _) if u > 0 => Some(text::updates_held(u)),
@@ -343,22 +302,16 @@ pub fn mods_said(p: &Profile) -> Option<String> {
     }
 }
 
-/// The profile played last first, then by name (`localeCompare`, read as a comparison without case: an
-/// INTERPRETATION, equal for the names the launcher has).
 pub fn ordered(profiles: &[Profile]) -> Vec<Profile> {
     let mut v = profiles.to_vec();
     v.sort_by(|a, b| b.last_played.cmp(&a.last_played).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.name.cmp(&b.name))));
     v
 }
 
-/// Leave the system a quarter of the machine's memory (`load`), in whole gigabytes. At least the field's own
-/// minimum, so that a machine that reports nothing leaves a range.
 pub fn memory_max(machine_mb: i64) -> f64 {
     ((machine_mb as f64 / 1024.0 * 0.75).floor()).max(2.0)
 }
 
-/// The most a profile may ask for, in whole gigabytes: what the PC leaves free now (memory.rs `clamp`), at least 1. When the
-/// api does not say what the PC uses, the old rule: three quarters of the machine.
 pub fn memory_limit_gb(machine_mb: i64, used_mb: i64) -> i64 {
     if used_mb <= 0 {
         return memory_max(machine_mb) as i64;
@@ -366,13 +319,10 @@ pub fn memory_limit_gb(machine_mb: i64, used_mb: i64) -> i64 {
     ((machine_mb - used_mb).max(0) / 1024).max(1)
 }
 
-/// The page's `change` handler for a number field (the one on `document`): rounded to a whole number, then held within
-/// its range.
 pub fn round_clamp(v: f64, min: f64, max: f64) -> f64 {
     if !v.is_finite() {
         return min;
     }
-    // Math.round: half up.
     (v + 0.5).floor().clamp(min, max)
 }
 
@@ -392,9 +342,7 @@ mod tests {
         assert_eq!(about(&profile(1, 1200, Open::Menu), 0), "today \u{b7} 20 min played");
         assert_eq!(about(&profile(1, 0, Open::Server("localhost".into())), 3), "in 3 days");
         assert_eq!(about(&profile(1, 7200, Open::Menu), -2), "2 days ago \u{b7} 2 h played");
-        // 600 minutes and over: no decimal.
         assert_eq!(about(&profile(1, 39_600, Open::Menu), 0), "today \u{b7} 11 h played");
-        // x.25 and x.75 round up, as toFixed does.
         assert_eq!(about(&profile(1, 4500, Open::Menu), 0), "today \u{b7} 1.3 h played");
         assert_eq!(about(&profile(1, 29, Open::Menu), 0), "today");
     }
@@ -406,11 +354,9 @@ mod tests {
         assert_eq!(said(&with(Some(3), Some(14))), "yesterday \u{b7} 1.7 h played \u{b7} 3 updates");
         assert_eq!(said(&with(Some(1), Some(14))), "yesterday \u{b7} 1.7 h played \u{b7} 1 update");
         assert_eq!(said(&with(Some(0), Some(41))), "yesterday \u{b7} 1.7 h played \u{b7} 41 mods");
-        // Before any look at Modrinth the updates are unknown: the mods are said.
         assert_eq!(said(&with(None, Some(1))), "yesterday \u{b7} 1.7 h played \u{b7} 1 mod");
         assert_eq!(said(&with(None, Some(0))), "yesterday \u{b7} 1.7 h played \u{b7} no mods");
         assert_eq!(said(&with(None, None)), "yesterday \u{b7} 1.7 h played");
-        // The board's profile never played says only that.
         assert_eq!(about(&Profile { mods: Some(6), ..profile(0, 0, Open::Menu) }, 0), "not played yet");
     }
 
