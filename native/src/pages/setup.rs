@@ -352,8 +352,8 @@ fn prism_step(home: &mut LauncherHome, ui: &mut Ui) {
             ui.paragraph(text::PRISM_DOWNLOADING, TextLook::body(Tone::Text));
             let total = if total == 0 { size.unwrap_or(0) } else { total };
             let words = match stage.as_str() {
-                "verifying" => text::JAVA_CHECKING.to_string(),
-                "extracting" => text::JAVA_UNPACKING.to_string(),
+                "verifying" => text::PRISM_CHECKING.to_string(),
+                "extracting" => text::PRISM_UNPACKING.to_string(),
                 _ => text::java_progress(mb(done), mb(total)),
             };
             if progress(ui, &words, share_of(done, total)) {

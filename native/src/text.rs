@@ -214,6 +214,10 @@ pub fn java_progress(done_mb: u64, size_mb: u64) -> String {
 pub const JAVA_CHECKING: &str = "Checking the download";
 pub const JAVA_UNPACKING: &str = "Unpacking Java 25";
 pub const JAVA_STOP: &str = "Stop";
+/// The Prism step's bar while the download is checked against its hash.
+pub const PRISM_CHECKING: &str = "Checking Prism Launcher\u{2026}";
+/// The Prism step's bar while the download is unpacked.
+pub const PRISM_UNPACKING: &str = "Unpacking Prism Launcher\u{2026}";
 pub const JAVA_NOTHING_KEPT: &str = "Nothing is kept.";
 pub fn java_ready(version: &str) -> String {
     format!("Java {version} is ready.")
