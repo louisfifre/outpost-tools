@@ -2,6 +2,7 @@
 //! functions of Home: the line under a profile, the order of the list, the memory's limits.
 
 use serde_json::Value;
+use crate::text;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Open {
@@ -289,16 +290,15 @@ pub fn folder_tail(dir: &str) -> String {
 /// When, the way the boards say it (A1): the days up to a week, then weeks ("last week", "2 weeks ago"), months ("last
 /// month") and years; what is to come stays in days. Each is `Intl.RelativeTimeFormat('en', { numeric: 'auto' })`'s way.
 pub fn relative_day(days: i64) -> String {
-    let ago = |n: i64, unit: &str| if n == 1 { format!("last {unit}") } else { format!("{n} {unit}s ago") };
     match days {
-        0 => "today".into(),
-        -1 => "yesterday".into(),
-        1 => "tomorrow".into(),
-        d if d > 0 => format!("in {d} days"),
-        d if d > -7 => format!("{} days ago", -d),
-        d if d > -30 => ago((-d) / 7, "week"),
-        d if d > -365 => ago((-d) / 30, "month"),
-        d => ago((-d) / 365, "year"),
+        0 => text::TODAY.into(),
+        -1 => text::YESTERDAY.into(),
+        1 => text::TOMORROW.into(),
+        d if d > 0 => text::in_days(d),
+        d if d > -7 => text::days_ago(-d),
+        d if d > -30 => text::units_ago((-d) / 7, "week"),
+        d if d > -365 => text::units_ago((-d) / 30, "month"),
+        d => text::units_ago((-d) / 365, "year"),
     }
 }
 
@@ -318,28 +318,27 @@ fn to_fixed_plus(v: f64, digits: u32) -> String {
 /// play less today's. A profile never played says only that.
 pub fn about(p: &Profile, days: i64) -> String {
     if p.last_played == 0 {
-        return "not played yet".into();
+        return text::NEVER_PLAYED.into();
     }
     let mut parts = vec![relative_day(days)];
     // Math.round: half up.
     let minutes = (p.played_seconds as f64 / 60.0 + 0.5).floor() as i64;
     if minutes >= 60 {
-        parts.push(format!("{} h played", to_fixed_plus(minutes as f64 / 60.0, if minutes < 600 { 1 } else { 0 })));
+        parts.push(text::played_hours(&to_fixed_plus(minutes as f64 / 60.0, if minutes < 600 { 1 } else { 0 })));
     } else if minutes > 0 {
-        parts.push(format!("{minutes} min played"));
+        parts.push(text::played_minutes(minutes));
     }
     parts.extend(mods_said(p));
-    parts.join(" \u{b7} ")
+    parts.join(text::LINE_JOIN)
 }
 
 /// What the profile holds, for its line on Home: "3 updates" when mods have a newer version, else "41 mods", "1 mod" or
 /// "no mods"; nothing when the api does not say.
 pub fn mods_said(p: &Profile) -> Option<String> {
-    let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     match (p.updates, p.mods) {
-        (Some(u), _) if u > 0 => Some(plural(u, "update", "updates")),
-        (_, Some(0)) => Some("no mods".into()),
-        (_, Some(m)) => Some(plural(m, "mod", "mods")),
+        (Some(u), _) if u > 0 => Some(text::updates_held(u)),
+        (_, Some(0)) => Some(text::NO_MODS_HELD.into()),
+        (_, Some(m)) => Some(text::mods_held(m)),
         _ => None,
     }
 }

@@ -74,7 +74,36 @@ pub fn launch(state: &str, seconds: i64) -> Option<String> {
         _ => return None,
     })
 }
-/// `joinsServer`, `opensWorld`, `playedHours`, `playedMinutes` and `neverPlayed` are in model.rs (`about`).
+/// `joinsServer`, `opensWorld`, `playedHours`, `playedMinutes` and `neverPlayed` are said below, for model.rs (`about`).
+pub const TODAY: &str = "today";
+pub const YESTERDAY: &str = "yesterday";
+pub const TOMORROW: &str = "tomorrow";
+pub fn in_days(days: i64) -> String {
+    format!("in {days} days")
+}
+pub fn days_ago(days: i64) -> String {
+    format!("{days} days ago")
+}
+/// "last week" for one unit, "3 weeks ago" for more.
+pub fn units_ago(n: i64, unit: &str) -> String {
+    if n == 1 { format!("last {unit}") } else { format!("{n} {unit}s ago") }
+}
+pub const NEVER_PLAYED: &str = "not played yet";
+pub fn played_hours(hours: &str) -> String {
+    format!("{hours} h played")
+}
+pub fn played_minutes(minutes: i64) -> String {
+    format!("{minutes} min played")
+}
+/// Between the parts of a profile's line on Home.
+pub const LINE_JOIN: &str = " \u{b7} ";
+pub const NO_MODS_HELD: &str = "no mods";
+pub fn updates_held(n: usize) -> String {
+    format!("{n} {}", if n == 1 { "update" } else { "updates" })
+}
+pub fn mods_held(n: usize) -> String {
+    format!("{n} {}", if n == 1 { "mod" } else { "mods" })
+}
 pub const SERVER_GROUP: &str = "Servers";
 pub const SERVER_NAME: &str = "Dev server";
 pub const START_SERVER: &str = "Start the server";

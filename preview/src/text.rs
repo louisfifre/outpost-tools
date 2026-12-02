@@ -1,6 +1,17 @@
 //! The page's wording (preview.html, line numbers in the comments). Nothing is written here that the page
 //! does not say.
 
+/// The legend's words for the sea and the land above the last step, heights in blocks.
+pub fn sea_deeper_than(deepest: f64) -> String {
+    format!("Sea, deeper than {deepest}")
+}
+pub fn sea_between(from: f64, deep: f64) -> String {
+    format!("Sea, {from} to {deep} deep")
+}
+pub fn above(top: f64) -> String {
+    format!("Above {top}")
+}
+
 pub const WINDOW_TITLE: &str = "World preview";
 /// Line 455.
 pub const WORLD: &str = "World";
