@@ -439,9 +439,9 @@ mod tests {
     fn java(cmd: &str) -> Proc {
         Proc { name: "java.exe".into(), cmd: cmd.into() }
     }
-    const SERVER: &str = r#"C:\bin\java.exe -Xmx6144M -XX:+UseZGC -jar C:\server\fabric-server-26.3-0.19.2.jar nogui"#;
-    const CLIENT: &str = r#"C:\prism\java\bin\javaw.exe -Xmx4G -cp lib.jar org.prismlauncher.EntryPoint"#;
-    const GRADLE: &str = r#"C:\bin\java.exe --add-opens=java.base/java.lang=ALL-UNNAMED -cp gradle-launcher.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.10"#;
+    const SERVER: &str = r#"C:\Code\bin\java.exe -Xmx6144M -XX:+UseZGC -jar C:\Code\server\fabric-server-26.3-0.19.2.jar nogui"#;
+    const CLIENT: &str = r#"C:\Code\prism\java\bin\javaw.exe -Xmx4G -cp lib.jar org.prismlauncher.EntryPoint"#;
+    const GRADLE: &str = r#"C:\Code\bin\java.exe --add-opens=java.base/java.lang=ALL-UNNAMED -cp gradle-launcher.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.10"#;
 
     /// A place of its own under the system's temp folder, with the file in it.
     fn place(name: &str) -> Spot {
@@ -457,7 +457,7 @@ mod tests {
         s.file.ancestors().nth(3).unwrap().to_path_buf()
     }
 
-    const OWN: &str = r"C:\preview\server";
+    const OWN: &str = r"C:\Code\preview\server";
 
     fn one(host: &dyn Host, s: &Spot, values: &[f64; 43]) -> (Result<usize, Refusal>, Vec<Running>) {
         let mut r = apply(host, std::slice::from_ref(s), Some(Path::new(OWN)), values);
@@ -466,8 +466,8 @@ mod tests {
 
     #[test]
     fn the_servers_folder_is_read_from_its_command_line() {
-        assert_eq!(server_dir_of(SERVER), Some(PathBuf::from(r"C:\server")));
-        assert_eq!(server_dir_of(r#"java -jar "C:\my server\Fabric-Server-26.3.jar" nogui"#), Some(PathBuf::from(r"C:\my server")));
+        assert_eq!(server_dir_of(SERVER), Some(PathBuf::from(r"C:\Code\server")));
+        assert_eq!(server_dir_of(r#"java -jar "C:\Code\my server\Fabric-Server-26.3.jar" nogui"#), Some(PathBuf::from(r"C:\Code\my server")));
         assert_eq!(server_dir_of(GRADLE), None);
     }
 
@@ -475,11 +475,11 @@ mod tests {
     fn a_game_a_server_and_neither_are_told_apart() {
         assert_eq!(running(&[java(GRADLE)], None), vec![]);
         assert_eq!(running(&[java(GRADLE), java(CLIENT)], None), vec![Running::Game]);
-        assert_eq!(running(&[java(SERVER)], None), vec![Running::Server(PathBuf::from(r"C:\server"))]);
-        assert_eq!(running(&[java(SERVER), java(CLIENT)], None), vec![Running::Game, Running::Server(PathBuf::from(r"C:\server"))]);
+        assert_eq!(running(&[java(SERVER)], None), vec![Running::Server(PathBuf::from(r"C:\Code\server"))]);
+        assert_eq!(running(&[java(SERVER), java(CLIENT)], None), vec![Running::Game, Running::Server(PathBuf::from(r"C:\Code\server"))]);
         // The preview's own throwaway server is not the dev server.
-        let own = r#"java -jar C:\preview\server\fabric-server-26.3-0.19.2.jar nogui"#;
-        assert_eq!(running(&[java(own)], Some(Path::new(r"c:\preview\server"))), vec![]);
+        let own = r#"java -jar C:\Code\preview\server\fabric-server-26.3-0.19.2.jar nogui"#;
+        assert_eq!(running(&[java(own)], Some(Path::new(r"C:\Code\PREVIEW\Server"))), vec![]);
     }
 
     #[test]
@@ -488,7 +488,7 @@ mod tests {
         let host = Fake::new(vec![java(CLIENT), java(SERVER)]);
         let (result, running) = one(&host, &t, &with("vertical_scale", 2.0));
         assert_eq!(result, Ok(1));
-        assert_eq!(running, vec![Running::Game, Running::Server(PathBuf::from(r"C:\server"))]);
+        assert_eq!(running, vec![Running::Game, Running::Server(PathBuf::from(r"C:\Code\server"))]);
         let written = std::fs::read_to_string(&t.file).unwrap();
         assert!(written.contains("\"vertical_scale\": 2.0,"));
         assert!(!t.file.with_extension("json.tmp").exists(), "no part file is left");

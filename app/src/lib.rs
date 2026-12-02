@@ -43,7 +43,7 @@ mod tests {
     #[test]
     fn a_program_inside_a_zip_is_known_by_the_folder_explorer_makes() {
         assert!(run_from_zip(Path::new(r"C:\Users\someone\AppData\Local\Temp\Temp1_outpost-tools-0.3.0.zip\outpost-tools\outpost-tools.exe")));
-        assert!(run_from_zip(Path::new(r"C:\Temp\X.ZIP\a.exe")));
+        assert!(run_from_zip(Path::new(r"C:\Code\Temp\X.ZIP\a.exe")));
         assert!(!run_from_zip(Path::new(r"C:\Code\outpost-tools\outpost-tools.exe")));
         assert!(!run_from_zip(Path::new(r"C:\Code\my.zipper\a.exe")));
     }

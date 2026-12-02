@@ -396,16 +396,16 @@ mod tests {
     #[test]
     fn u1_the_options_carry_the_form() {
         use world_preview::Value;
-        let o = options(Path::new(r"C:\wp"), None, Path::new(r"C:\w\server"), Path::new(r"C:\w\out"), &[], &ask(), stop());
-        assert_eq!((o.repo.as_path(), o.dir.as_deref(), o.out.as_deref()), (Path::new(r"C:\wp"), Some(Path::new(r"C:\w\server")), Some(Path::new(r"C:\w\out"))));
+        let o = options(Path::new(r"C:\Code\wp"), None, Path::new(r"C:\Code\w\server"), Path::new(r"C:\Code\w\out"), &[], &ask(), stop());
+        assert_eq!((o.repo.as_path(), o.dir.as_deref(), o.out.as_deref()), (Path::new(r"C:\Code\wp"), Some(Path::new(r"C:\Code\w\server")), Some(Path::new(r"C:\Code\w\out"))));
         assert_eq!((o.seed.as_str(), o.samples, o.step, o.detail, o.pack.as_ref()), ("cap 1", 256, 16, Some(16), None));
         assert_eq!(o.tectonic.len(), 43);
         let get = |k: &str| o.tectonic.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone()).unwrap();
         assert_eq!((get("rolling_hills"), get("ultrasmooth")), (Value::Bool(true), Value::Bool(false)));
         assert_eq!((get("vertical_scale").as_f64(), get("min_y").as_f64()), (Some(1.5), Some(-64.0)));
         assert!(o.stop.is_some());
-        let o = options(Path::new("e"), Some(Path::new(r"D:\pack")), Path::new("d"), Path::new("o"), &[PathBuf::from("glue.jar")], &ask(), stop());
-        assert_eq!((o.pack.as_deref(), o.mods.as_slice()), (Some(Path::new(r"D:\pack")), [PathBuf::from("glue.jar")].as_slice()));
+        let o = options(Path::new("e"), Some(Path::new(r"C:\Code\pack")), Path::new("d"), Path::new("o"), &[PathBuf::from("glue.jar")], &ask(), stop());
+        assert_eq!((o.pack.as_deref(), o.mods.as_slice()), (Some(Path::new(r"C:\Code\pack")), [PathBuf::from("glue.jar")].as_slice()));
     }
 
     struct Nothing;
@@ -423,14 +423,14 @@ mod tests {
 
     #[test]
     fn u1b_named_folders_win_over_the_root() {
-        let mut r = Runs { engine_dir: Some(PathBuf::from("wp")), engine: engine(), pack: None, apply_pack: None, root: PathBuf::from(r"C:\r"), mods: Vec::new(), launcher: Box::new(Nothing), server_dir: None, out_dir: None, exports_dir: None };
-        assert_eq!((r.server(), r.out(), r.exports()), (PathBuf::from(r"C:\r\server"), PathBuf::from(r"C:\r\out"), PathBuf::from(r"C:\r\exports")));
-        r.server_dir = Some(PathBuf::from(r"D:\s"));
-        r.out_dir = Some(PathBuf::from(r"D:\o"));
-        r.exports_dir = Some(PathBuf::from(r"D:\e"));
-        assert_eq!((r.server(), r.out(), r.exports(), r.pace()), (PathBuf::from(r"D:\s"), PathBuf::from(r"D:\o"), PathBuf::from(r"D:\e"), PathBuf::from(r"C:\r\pace.json")));
+        let mut r = Runs { engine_dir: Some(PathBuf::from("wp")), engine: engine(), pack: None, apply_pack: None, root: PathBuf::from(r"C:\Code\r"), mods: Vec::new(), launcher: Box::new(Nothing), server_dir: None, out_dir: None, exports_dir: None };
+        assert_eq!((r.server(), r.out(), r.exports()), (PathBuf::from(r"C:\Code\r\server"), PathBuf::from(r"C:\Code\r\out"), PathBuf::from(r"C:\Code\r\exports")));
+        r.server_dir = Some(PathBuf::from(r"C:\Code\other\s"));
+        r.out_dir = Some(PathBuf::from(r"C:\Code\other\o"));
+        r.exports_dir = Some(PathBuf::from(r"C:\Code\other\e"));
+        assert_eq!((r.server(), r.out(), r.exports(), r.pace()), (PathBuf::from(r"C:\Code\other\s"), PathBuf::from(r"C:\Code\other\o"), PathBuf::from(r"C:\Code\other\e"), PathBuf::from(r"C:\Code\r\pace.json")));
         let o = options(r.engine_dir.as_ref().unwrap(), None, &r.server(), &r.out(), &r.mods, &ask(), stop());
-        assert_eq!((o.dir.as_deref(), o.out.as_deref()), (Some(Path::new(r"D:\s")), Some(Path::new(r"D:\o"))));
+        assert_eq!((o.dir.as_deref(), o.out.as_deref()), (Some(Path::new(r"C:\Code\other\s")), Some(Path::new(r"C:\Code\other\o"))));
     }
 
     #[test]

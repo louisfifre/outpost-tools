@@ -445,10 +445,10 @@ mod tests {
 
     #[test]
     fn common_ps1_that_ran_gives_the_folders_and_prism() {
-        let out = br#"{"devServer":"C:\\pack\\run\\server","previewDir":"C:\\pack\\run\\preview","previewExports":"C:\\pack\\run\\exports","prism":"!Prism is not installed."}"#;
+        let out = br#"{"devServer":"C:\\Code\\pack\\run\\server","previewDir":"C:\\Code\\pack\\run\\preview","previewExports":"C:\\Code\\pack\\run\\exports","prism":"!Prism is not installed."}"#;
         let config = parse_config(out, b"").ok().unwrap();
-        assert_eq!(config.dev_server, PathBuf::from(r"C:\pack\run\server"));
-        assert_eq!(config.preview_exports, PathBuf::from(r"C:\pack\run\exports"));
+        assert_eq!(config.dev_server, PathBuf::from(r"C:\Code\pack\run\server"));
+        assert_eq!(config.preview_exports, PathBuf::from(r"C:\Code\pack\run\exports"));
         assert_eq!(config.prism.err().unwrap(), "Prism is not installed.");
     }
 
@@ -463,7 +463,7 @@ mod tests {
 
     #[test]
     fn a_failed_read_is_asked_again_and_a_success_is_kept() {
-        let api = Api::new(PathBuf::from(r"C:\no-such-pack"), "native://test".into());
+        let api = Api::new(PathBuf::from(r"C:\Code\no-such-pack"), "native://test".into());
         let asked = Cell::new(0);
         let read = |ok: bool| {
             asked.set(asked.get() + 1);
@@ -529,7 +529,7 @@ mod tests {
 
     #[test]
     fn a_request_that_panicked_holding_the_lock_does_not_stop_the_next() {
-        let api = Api::new(PathBuf::from(r"C:\no-such-pack"), "native://test".into());
+        let api = Api::new(PathBuf::from(r"C:\Code\no-such-pack"), "native://test".into());
         std::thread::scope(|s| {
             let held = s.spawn(|| {
                 let _live = api.live.lock();

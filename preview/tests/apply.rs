@@ -48,7 +48,7 @@ impl Launcher for Chooser {
     }
 }
 
-const SERVER: &str = r#"C:\bin\java.exe -Xmx6144M -jar C:\server\fabric-server-26.3-0.19.2.jar nogui"#;
+const SERVER: &str = r#"C:\Code\bin\java.exe -Xmx6144M -jar C:\Code\server\fabric-server-26.3-0.19.2.jar nogui"#;
 
 /// A config that holds every key of the panel, with a comment above each.
 fn config_text() -> String {
@@ -238,7 +238,7 @@ fn a2_a_click_writes_the_value_keeps_the_comments_and_moves_the_baseline() {
     assert_eq!(rig.app.state().baseline[index("vertical_scale")], 2.0);
     assert_eq!(rig.app.state().baseline, rig.app.state().values);
     let report = done_report(&rig);
-    assert_eq!(report.running, vec![Running::Server(PathBuf::from(r"C:\server"))]);
+    assert_eq!(report.running, vec![Running::Server(PathBuf::from(r"C:\Code\server"))]);
     assert_eq!(report.places.iter().map(|w| (w.kind, w.result, w.snapshot)).collect::<Vec<_>>(), vec![(Kind::Source, Ok(1), Snapshot::Absent)]);
     let said = format!("{} {} {}", text::saved_for(text::SOURCE_SHORT), text::APPLY_SERVER, text::APPLY_LAND);
     assert_eq!(rig.app.ids().apply_text, said, "the panel says when the running server takes it");

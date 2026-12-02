@@ -314,20 +314,20 @@ mod tests {
 
     #[test]
     fn the_instance_id_is_the_folder_after_instances() {
-        let cmd = r#""C:\Java\bin\javaw.exe" -Djava.library.path=C:\Prism\instances\Pack-1_a\natives -cp C:\Prism\libraries\a.jar"#;
+        let cmd = r#""C:\Code\Java\bin\javaw.exe" -Djava.library.path=C:\Code\Prism\instances\Pack-1_a\natives -cp C:\Code\Prism\libraries\a.jar"#;
         assert_eq!(instance_in(cmd).as_deref(), Some("Pack-1_a"));
         assert_eq!(instance_in("java -Dx=C:/Prism/instances/other/minecraft").as_deref(), Some("other"));
         // A word "instances" that is no folder of them, then the real one.
-        assert_eq!(instance_in(r"java --instances C:\Prism\instances\real\natives").as_deref(), Some("real"));
+        assert_eq!(instance_in(r"java --instances C:\Code\Prism\instances\real\natives").as_deref(), Some("real"));
     }
 
     #[test]
     fn a_command_line_without_an_instance_folder_has_no_id() {
-        assert_eq!(instance_in(r"java -jar C:\server\fabric-server-launch.jar"), None);
+        assert_eq!(instance_in(r"java -jar C:\Code\server\fabric-server-launch.jar"), None);
         // The id must be a whole folder name, not the end of the line nor one with other characters.
-        assert_eq!(instance_in(r"java C:\Prism\instances\last"), None);
-        assert_eq!(instance_in(r"java C:\Prism\instances\with space\natives"), None);
-        assert_eq!(instance_in(r"java C:\Prism\instances\\natives"), None);
+        assert_eq!(instance_in(r"java C:\Code\Prism\instances\last"), None);
+        assert_eq!(instance_in(r"java C:\Code\Prism\instances\with space\natives"), None);
+        assert_eq!(instance_in(r"java C:\Code\Prism\instances\\natives"), None);
     }
 
     #[test]
