@@ -15,6 +15,7 @@ mod memory;
 pub mod modrinth;
 pub mod mods;
 pub mod mrpack;
+mod pack_file;
 mod preview;
 mod prism_portable;
 mod prism_setup;
@@ -279,6 +280,7 @@ impl Api {
                     Reply { status: 200, kind: "text/html; charset=utf-8", body: page }
                 }
                 "/api/profiles" => self.profiles()?,
+                "/api/profiles/install" => self.pack_install_state(),
                 "/api/launch" => {
                     let mut live = self.live();
                     let state = self.launch_state(&mut live);
@@ -317,6 +319,10 @@ impl Api {
                 }
                 Err(unavailable) => return Err(unavailable),
             }),
+            // A profile from a profile file (api/pack_file.rs).
+            "/api/profiles/pick" => Ok(self.pack_pick()),
+            "/api/profiles/read" => Ok(self.pack_read(&body)),
+            "/api/profiles/install" => self.pack_install(&body),
             "/api/java/download" => Ok(self.java_download()),
             "/api/java/stop" => Ok(self.java_stop()),
             "/api/prism/download" => Ok(self.prism_download()),
