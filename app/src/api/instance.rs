@@ -90,7 +90,12 @@ impl Default for HttpFetch {
 impl Fetch for HttpFetch {
     fn get(&self, url: &str) -> Result<Vec<u8>, InstanceError> {
         let mut response = self.agent.get(url).call().map_err(|e| InstanceError::Network(format!("{url}: {e}")))?;
-        response.body_mut().read_to_vec().map_err(|e| InstanceError::Network(format!("{url}: {e}")))
+        response
+            .body_mut()
+            .with_config()
+            .limit(super::modrinth::MAX_DOWNLOAD)
+            .read_to_vec()
+            .map_err(|e| InstanceError::Network(format!("{url}: {e}")))
     }
 }
 
