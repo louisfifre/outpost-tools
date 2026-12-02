@@ -1,11 +1,8 @@
-// Not wired to the page or to native/ yet: where it is used is decided in the design track.
-#![allow(dead_code)]
-
 // Outpost Tools' own Prism Launcher: the portable Windows build, found on GitHub's releases with no account, put in
 // `<root>/prism/` while Prism's data (accounts, instances, settings) lives apart in `<root>/prism-data/`, given to
 // Prism by `--dir`. Replacing the program never touches the data. Nothing here starts Prism or signs in: the
-// command lines are built and handed back to whoever runs them. profiles.rs still finds the Prism of Scoop; this is
-// the path that will replace it.
+// command lines are built and handed back to whoever runs them. The set-up (prism_setup.rs) downloads it; a pack's
+// copy still finds the Prism of Scoop through its scripts.
 
 use std::{
     ffi::OsString,
@@ -16,6 +13,8 @@ use std::{
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+
+use super::java::{self, Progress, Stage};
 
 /// The version Outpost Tools was checked with. Prism moves to a newer one only when this is raised.
 pub const PINNED_VERSION: &str = "11.1.1";
@@ -29,6 +28,8 @@ const VERSION_FILE: &str = "outpost-prism-version.txt";
 // The updater's own settings, read from the data folder (PrismExternalUpdater.cpp): a second switch, in case the
 // updater file comes back.
 const UPDATER_SETTINGS: &str = "prismlauncher_update.cfg";
+// Prism's own settings, in the data folder.
+const SETTINGS: &str = "prismlauncher.cfg";
 
 // ---------- Where the releases come from ----------
 
@@ -99,7 +100,9 @@ pub fn portable_asset_name(version: &str, arch: Arch) -> String {
     }
 }
 
-/// The newest stable release. One request: GitHub allows 60 an hour with no account.
+/// The newest stable release. One request: GitHub allows 60 an hour with no account. Only its test uses it: the
+/// update at start is not built yet, Prism stays on the pinned version.
+#[allow(dead_code)]
 pub fn latest(net: &impl Fetch, arch: Arch) -> Result<PrismRelease, String> {
     parse_release(&net.get(&format!("{RELEASES_URL}/latest"))?, arch)
 }
@@ -135,6 +138,9 @@ pub fn parse_release(body: &[u8], arch: Arch) -> Result<PrismRelease, String> {
 
 /// Downloads the zip of a release and checks its size and its hash. The caller says when to call it: the user
 /// agrees to the download first.
+// The set-up streams the zip to a file instead (java::download_url), to show its progress; this whole-file form stays
+// for the tests' fixtures.
+#[allow(dead_code)]
 pub fn download(net: &impl Fetch, release: &PrismRelease) -> Result<Vec<u8>, String> {
     let bytes = net.get(&release.url)?;
     if bytes.len() as u64 != release.size {
@@ -228,6 +234,50 @@ pub fn install(root: &Path, version: &str, zip: &[u8], sha256: Option<&str>) -> 
     Ok(())
 }
 
+/// Installs the zip already saved at `zip_path` (what the set-up downloaded), then presets Prism's settings. The zip
+/// is read whole, as `install` takes it, so the checking and the unpacking are one step each from the outside.
+pub fn install_from_file(root: &Path, release: &PrismRelease, zip_path: &Path, on: java::OnProgress) -> Result<(), String> {
+    let bytes = fs::read(zip_path).map_err(|e| format!("{}: {e}", zip_path.display()))?;
+    let total = bytes.len() as u64;
+    on(Progress { stage: Stage::Verifying, done: total, total });
+    on(Progress { stage: Stage::Extracting, done: total, total });
+    install(root, &release.version, &bytes, release.sha256.as_deref())?;
+    preset_settings(&Layout::new(root).data_dir)
+}
+
+/// The settings that make Prism's first-start wizard show only the Microsoft sign-in, written in `prismlauncher.cfg`
+/// of the data folder (created when missing) where the key is absent: a choice already made there stays. Prism
+/// 11.1.1's `Application::createSetupWizard` shows its language page when `Language` is empty, and its Java pages
+/// unless `AutomaticJavaDownload` is on; with these the game's Java is the one Prism downloads for each game version
+/// (source: Prism's `launcher/Application.cpp` at tag 11.1.1). Prism's file is plain `key=value` lines with no
+/// section; every line already there is kept as it is.
+pub fn preset_settings(data_dir: &Path) -> Result<(), String> {
+    const PRESET: [(&str, &str); 3] =
+        [("Language", "en_US"), ("AutomaticJavaDownload", "true"), ("UserAskedAboutAutomaticJavaDownload", "true")];
+    fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
+    let file = data_dir.join(SETTINGS);
+    let mut text = match fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("{}: {e}", file.display())),
+    };
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let before = text.len();
+    for (key, value) in PRESET {
+        if text.lines().any(|l| l.split('=').next().is_some_and(|k| k.trim() == key)) {
+            continue;
+        }
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push_str(newline);
+        }
+        text.push_str(&format!("{key}={value}{newline}"));
+    }
+    if text.len() == before {
+        return Ok(());
+    }
+    fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))
+}
+
 /// Writes `auto_check=false` in the updater's settings file of the data folder, keeping any other line.
 pub fn turn_updater_off(data_dir: &Path) -> Result<(), String> {
     fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
@@ -301,13 +351,16 @@ fn extract(zip: &[u8], dest: &Path) -> Result<(), String> {
 
 // ---------- Command lines ----------
 
-/// A command line to run, not run here.
+/// A command line to run, not run here. Only the tests build them: the routes start Prism from `prism_paths`, and the
+/// play through Prism is not wired to this yet.
+#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Command {
     pub program: PathBuf,
     pub args: Vec<OsString>,
 }
 
+#[allow(dead_code)]
 fn base(root: &Path) -> Command {
     let layout = Layout::new(root);
     Command { program: layout.program(), args: vec!["--dir".into(), layout.data_dir.into_os_string()] }
@@ -315,11 +368,13 @@ fn base(root: &Path) -> Command {
 
 /// Opens Prism on Outpost Tools' data folder. Prism has no command that opens the sign-in: with no account its
 /// first-start wizard shows it (docs/research/launcher.md, section 4).
+#[allow(dead_code)]
 pub fn sign_in(root: &Path) -> Command {
     base(root)
 }
 
 /// Launches an instance by its id (its folder name in `prism-data/instances`).
+#[allow(dead_code)]
 pub fn launch(root: &Path, instance: &str) -> Result<Command, String> {
     if instance.is_empty() || instance.starts_with('-') || instance.contains("..") || instance.contains(['/', '\\']) {
         return Err(format!("not an instance id: {instance:?}"));
@@ -472,6 +527,48 @@ mod tests {
         assert_eq!(after, "[General]\r\nupdate_interval=0\r\nauto_check=false\r\n\r\n[Other]\r\nauto_check=true\r\n");
         assert_eq!(set_ini_value("", "General", "auto_check", "false"), "[General]\r\nauto_check=false\r\n");
         assert_eq!(set_ini_value("[General]\r\nx=1", "General", "auto_check", "false"), "[General]\r\nauto_check=false\r\nx=1\r\n");
+    }
+
+    #[test]
+    fn the_preset_on_an_empty_folder_writes_the_three_settings() {
+        let data = scratch("preset-empty");
+        preset_settings(&data).unwrap();
+        let cfg = fs::read_to_string(data.join(SETTINGS)).unwrap();
+        assert_eq!(cfg, "Language=en_US\nAutomaticJavaDownload=true\nUserAskedAboutAutomaticJavaDownload=true\n");
+        // Run again, nothing changes.
+        preset_settings(&data).unwrap();
+        assert_eq!(fs::read_to_string(data.join(SETTINGS)).unwrap(), cfg);
+        fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn the_preset_keeps_what_is_there_and_adds_what_is_not() {
+        let data = scratch("preset-kept");
+        fs::write(data.join(SETTINGS), "Language=fr_FR\r\nOther=1").unwrap();
+        preset_settings(&data).unwrap();
+        let cfg = fs::read_to_string(data.join(SETTINGS)).unwrap();
+        assert_eq!(cfg, "Language=fr_FR\r\nOther=1\r\nAutomaticJavaDownload=true\r\nUserAskedAboutAutomaticJavaDownload=true\r\n");
+        fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn a_saved_zip_is_installed_with_its_settings_and_progress() {
+        let root = scratch("from-file");
+        let zip = root.join("prism.zip");
+        fs::write(&zip, make_zip(&[(PROGRAM, "v1"), (UPDATER, "updater")])).unwrap();
+        let release = PrismRelease { version: "11.1.1".into(), asset: "a.zip".into(), url: "u".into(), size: 0, sha256: None };
+        let mut seen = Vec::new();
+        install_from_file(&root, &release, &zip, &mut |p: Progress| seen.push((p.stage, p.done == p.total))).unwrap();
+        assert_eq!(seen, [(Stage::Verifying, true), (Stage::Extracting, true)]);
+        assert_eq!(installed_version(&root).as_deref(), Some("11.1.1"));
+        let layout = Layout::new(&root);
+        assert!(!layout.program_dir.join(UPDATER).exists());
+        assert!(fs::read_to_string(layout.data_dir.join(SETTINGS)).unwrap().contains("Language=en_US"));
+        // A hash that does not fit stops it before anything is put in place.
+        let bad = PrismRelease { sha256: Some("00".into()), version: "2".into(), ..release };
+        assert!(install_from_file(&root, &bad, &zip, &mut |_: Progress| {}).is_err());
+        assert_eq!(installed_version(&root).as_deref(), Some("11.1.1"));
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

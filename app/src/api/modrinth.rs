@@ -63,10 +63,14 @@ fn from_ureq(error: ureq::Error) -> HttpError {
     }
 }
 
+/// The most one download may weigh. ureq stops at 10 MiB by default, and some mods weigh more (Distant Horizons is
+/// above it); a profile file's mods and a mod added from Modrinth come through here.
+pub const MAX_DOWNLOAD: u64 = 1 << 30;
+
 impl Http for UreqHttp {
     fn get(&self, url: &str) -> Result<Vec<u8>, HttpError> {
         let mut response = self.agent.get(url).call().map_err(from_ureq)?;
-        response.body_mut().read_to_vec().map_err(from_ureq)
+        response.body_mut().with_config().limit(MAX_DOWNLOAD).read_to_vec().map_err(from_ureq)
     }
     fn post_json(&self, url: &str, body: &str) -> Result<Vec<u8>, HttpError> {
         let mut response =

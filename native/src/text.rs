@@ -190,6 +190,12 @@ pub fn memory_total(gb: i64) -> String {
     format!("{gb} GB")
 }
 pub const USED_TIP: &str = "Used now by Windows and the open programs";
+/// Under the preview's bar, in a copy that has no pack repository: why the world preview does not work.
+pub const PREVIEW_NEEDS_PACK: &str = "The world preview needs the pack repository: it is not available in this copy.";
+/// Home's Servers group, in a copy that has no pack repository: its one line, in place of the servers.
+pub const SERVERS_NEED_PACK: &str = "Servers need the pack repository: they are not available in this copy.";
+/// The set-up page, when the program runs from inside the zip: the only thing it says.
+pub const EXTRACT_FIRST: &str = "Outpost Tools is running from inside the zip. Extract the zip into a folder of its own, then start outpost-tools.exe from there.";
 /// The first start's guide (boards E1 and E2): its three steps, then the Java step's sentences.
 pub const SETUP_STEPS: [&str; 3] = ["Java", "Prism", "Sign in"];
 pub const JAVA_NEEDED: &str = "Outpost Tools needs Java 25 to run the game.";
@@ -208,7 +214,68 @@ pub fn java_progress(done_mb: u64, size_mb: u64) -> String {
 pub const JAVA_CHECKING: &str = "Checking the download";
 pub const JAVA_UNPACKING: &str = "Unpacking Java 25";
 pub const JAVA_STOP: &str = "Stop";
+/// The Prism step's bar while the download is checked against its hash.
+pub const PRISM_CHECKING: &str = "Checking Prism Launcher\u{2026}";
+/// The Prism step's bar while the download is unpacked.
+pub const PRISM_UNPACKING: &str = "Unpacking Prism Launcher\u{2026}";
 pub const JAVA_NOTHING_KEPT: &str = "Nothing is kept.";
 pub fn java_ready(version: &str) -> String {
     format!("Java {version} is ready.")
+}
+/// The set-up's Prism step: what Prism is for, shown above its download.
+pub const PRISM_NEEDED: &str = "Prism Launcher signs you in with your Microsoft account and downloads the game. Outpost Tools keeps its own copy in its folder; nothing is installed in Windows.";
+/// The Prism step's main action, with the zip's size when GitHub said it.
+pub fn prism_download(mb: Option<u64>) -> String {
+    match mb {
+        Some(mb) => format!("Download Prism ({mb} MB)"),
+        None => "Download Prism".into(),
+    }
+}
+/// Beside the Prism download: where it comes from.
+pub const PRISM_FROM: &str = "from GitHub";
+/// The Prism step while the download runs, above its bar.
+pub const PRISM_DOWNLOADING: &str = "Downloading Prism Launcher\u{2026}";
+/// The Sign in step before Prism's window is opened: what comes next.
+pub const SIGN_IN_NEEDED: &str = "Prism\u{2019}s window opens next. Sign in with the Microsoft account that owns Minecraft, in the browser or with the code it shows, then come back here.";
+/// The Sign in step's action, which opens Prism's window.
+pub const SIGN_IN: &str = "Sign in";
+/// The Sign in step once Prism's window is open: the set-up waits for an account.
+pub const SIGN_IN_WAITING: &str = "Prism\u{2019}s window is waiting for you to sign in.";
+
+/// Home's profiles group, after "New profile": the action that adds a profile from a profile file (.mrpack).
+pub const FROM_A_FILE: &str = "From a file";
+/// The title line of the page that adds a profile from a file.
+pub const FROM_FILE_TITLE: &str = "Add a profile from a file";
+/// The page while Windows' file window is open.
+pub const PACK_CHOOSING: &str = "Choose a profile file (.mrpack) in the window that opened.";
+/// The page while the api reads the chosen file.
+pub const PACK_READING: &str = "Reading the file\u{2026}";
+/// The muted line under the profile file's name: the parts the file says, joined.
+pub fn pack_about(version: Option<&str>, game: Option<&str>, loader: Option<&str>) -> String {
+    let parts: Vec<String> = [version.map(|v| format!("Version {v}")), game.map(|g| format!("Minecraft {g}")), loader.map(str::to_string)].into_iter().flatten().collect();
+    parts.join(" \u{00b7} ")
+}
+/// The label over the profile file's mods.
+pub fn pack_mods(count: usize) -> String {
+    if count == 1 { "1 mod".to_string() } else { format!("{count} mods") }
+}
+/// The page's main action once a profile file is read.
+pub fn add_pack(name: &str) -> String {
+    format!("Add {name}")
+}
+/// The page's action to pick another profile file, after a file that cannot be read or a failure.
+pub const CHOOSE_ANOTHER: &str = "Choose another file";
+/// The page when the chosen file is not a profile file.
+pub const PACK_UNREADABLE: &str = "This file cannot be read as a profile file (.mrpack).";
+/// The page when Add is pressed while Prism runs (it would write its own instances over the new one).
+pub const CLOSE_PRISM_FIRST: &str = "Prism is open: close it, then add the profile.";
+/// The page while the profile's mods download, above its bar.
+pub const PACK_DOWNLOADING: &str = "Downloading the profile\u{2019}s mods\u{2026}";
+/// The words in the bar while the profile's mods download.
+pub fn pack_progress(done: usize, total: usize) -> String {
+    format!("{done} of {total} files")
+}
+/// The page when the profile could not be added, with the api's reason.
+pub fn pack_failed(why: &str) -> String {
+    format!("The profile could not be added: {why}")
 }

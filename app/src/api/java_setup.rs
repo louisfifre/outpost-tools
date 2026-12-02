@@ -54,7 +54,7 @@ fn stage_name(stage: Stage) -> &'static str {
 impl Api {
     // The root Outpost Tools keeps its own downloads under (`<root>/java/`).
     fn java_root(&self) -> std::path::PathBuf {
-        self.repo.join("run").join("app")
+        self.data.clone()
     }
 
     // Whether a Java 25 is on the PC, from the files alone (no network, no process): the app opens its set-up first

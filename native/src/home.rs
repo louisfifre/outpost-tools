@@ -97,6 +97,7 @@ pub struct HomeIds {
     /// Each server line of Home, in the order of the list (`profile` holds the server's id).
     pub server_rows: Vec<RowIds>,
     pub new_profile: Id,
+    pub from_file: Id,
     pub new_server: Id,
     pub s_memory: Id,
     pub s_java: Id,
@@ -133,6 +134,7 @@ impl Default for HomeIds {
             server_play: o,
             server_rows: Vec::new(),
             new_profile: o,
+            from_file: o,
             new_server: o,
             s_memory: o,
             s_java: o,
@@ -212,6 +214,8 @@ pub(crate) enum Want {
     /// Open a server's page: the id the api names it by (empty for the dev server).
     OpenServer(String),
     Back,
+    /// Open the page that adds a profile from a file.
+    FromFile,
     ServerStart,
     ServerStop,
     ServerSave,
@@ -275,6 +279,8 @@ pub struct LauncherHome {
     tracks: Trackers,
     wants: Vec<Want>,
     started: bool,
+    /// The set-up was put before Home by the start's answers (once, whichever answer came first).
+    setup_offered: bool,
     pending_shown: bool,
     on_screen: bool,
     now: f64,
@@ -283,6 +289,12 @@ pub struct LauncherHome {
     next_launch: f64,
     /// The polls asked and not answered yet: the timer does not ask again over a slow answer.
     in_flight: Vec<Tag>,
+    /// The api said the program stands beside a pack repository: only then are the servers asked.
+    pack: bool,
+    /// The api said the program has no pack repository (false until it answers).
+    pub standalone: bool,
+    /// The api said the program runs from inside a zip.
+    pub from_zip: bool,
 }
 
 impl LauncherHome {
@@ -321,6 +333,7 @@ impl LauncherHome {
             tracks: Trackers::default(),
             wants: Vec::new(),
             started: false,
+            setup_offered: false,
             pending_shown: false,
             on_screen: false,
             now: 0.0,
@@ -328,6 +341,9 @@ impl LauncherHome {
             next_profiles: 0.0,
             next_launch: 0.0,
             in_flight: Vec::new(),
+            pack: false,
+            standalone: false,
+            from_zip: false,
         }
     }
 
@@ -351,6 +367,7 @@ impl LauncherHome {
         match &page {
             Page::Profile(id) => pages::profile::open(self, id),
             Page::AddMod(_) => pages::add_mod::opened(self),
+            Page::FromFile => pages::from_file::opened(self),
             Page::Server | Page::Setup => {}
         }
         self.stack.push(page);
@@ -503,6 +520,10 @@ impl LauncherHome {
     }
 
     fn load_server(&mut self) {
+        // The servers belong to the pack repository: alone, or before the api has said where it stands, none is asked.
+        if !self.pack {
+            return;
+        }
         self.next_server = self.now + 3.0;
         self.send(Tag::Servers, "GET", "/api/servers", None);
         self.send_server(Tag::Server, "GET", "/api/server", None);
@@ -697,15 +718,47 @@ impl LauncherHome {
                 self.load_profiles();
                 self.send(Tag::Accounts, "GET", "/api/accounts", None);
             }
-            Tag::Java | Tag::JavaStart | Tag::JavaStop => pages::setup::done(self, d),
-            // The first start: no Java 25 puts the set-up before Home (a person who got somewhere meanwhile is left
-            // where they are). An answer that is not understood leaves Home: the set-up is reachable by what it needs.
-            Tag::JavaFound => {
-                if d.status == 200 && d.body["found"] == json!(false) && self.stack.is_empty() {
+            Tag::PackPick | Tag::PackRead | Tag::PackInstall | Tag::PackInstallState => pages::from_file::done(self, d),
+            Tag::Java | Tag::JavaStart | Tag::JavaStop | Tag::Prism | Tag::PrismStart | Tag::PrismStop | Tag::SignIn => pages::setup::done(self, d),
+            // Where the program stands: the servers are asked only beside a pack, and a program run from inside a zip
+            // can do nothing but ask to be extracted.
+            Tag::Place => {
+                if !ok {
+                    return;
+                }
+                self.pack = d.body["pack"] == json!(true);
+                self.standalone = !self.pack;
+                self.from_zip = d.body["fromZip"] == json!(true);
+                if self.pack {
+                    self.load_server();
+                }
+                if self.from_zip && self.page() != Some(&Page::Setup) {
                     self.open(Page::Setup);
                 }
             }
+            // The first start: no Java 25 puts the set-up before Home (a person who got somewhere meanwhile is left
+            // where they are). An answer that is not understood leaves Home: the set-up is reachable by what it needs.
+            Tag::JavaFound => {
+                if d.status == 200 && d.body["found"] == json!(false) {
+                    self.offer_setup();
+                }
+            }
+            // Prism missing, or present with no account to play with, puts the set-up before Home as well.
+            Tag::PrismFound => {
+                if d.status == 200 && (d.body["found"] == json!(false) || d.body["accounts"] == json!(0)) {
+                    self.offer_setup();
+                }
+            }
         }
+    }
+
+    /// Puts the set-up before Home, once: the first of the start's answers that needs it does, the others find it
+    /// offered (a person who left it with Later is not asked again, and one who got somewhere meanwhile is left there).
+    fn offer_setup(&mut self) {
+        if std::mem::replace(&mut self.setup_offered, true) || !self.stack.is_empty() {
+            return;
+        }
+        self.open(Page::Setup);
     }
 
     /// What a failed request says: the api's reason when it answered 503 (the pack's scripts/common.ps1 could not
@@ -914,12 +967,15 @@ impl LauncherHome {
         let lit = ui.theme().tint();
         let busy = self.launching.as_ref().is_some_and(|l| !l.over);
         let mut new = (Id::ROOT, false);
+        let mut from_file = (Id::ROOT, false);
         let section = ui.section(
             "profiles",
             text::PROFILES_GROUP,
             |ui| {
                 let r = ui.action("new", text::NEW_PROFILE, ActionLook::Underlined);
                 new = (r.id, r.clicked);
+                let r = ui.action("fromFile", text::FROM_A_FILE, ActionLook::Underlined);
+                from_file = (r.id, r.clicked);
             },
             |ui| {
                 for p in ordered(&self.profiles) {
@@ -944,6 +1000,10 @@ impl LauncherHome {
         );
         self.ids.profiles_header = section;
         self.ids.new_profile = new.0;
+        self.ids.from_file = from_file.0;
+        if from_file.1 {
+            self.wants.push(Want::FromFile);
+        }
         if !self.status.is_empty() {
             let note = self.status.clone();
             self.ids.note = ui.node("note", Style { margin: Margin { top: Side::Px(GAP_WIDE), ..Margin::default() }, ..Style::default() }, |ui| ui.paragraph(&note, TextLook::small(Tone::Muted)));
@@ -964,16 +1024,24 @@ impl LauncherHome {
     fn server_part(&mut self, ui: &mut Ui) {
         let lit = ui.theme().tint();
         let lines = self.server_lines();
+        let alone = self.standalone;
         let mut new = (Id::ROOT, false);
         self.ids.server_rows.clear();
         let section = ui.section(
             "servers",
             text::SERVER_GROUP,
             |ui| {
-                let r = ui.action("new", text::NEW_SERVER, ActionLook::Underlined);
-                new = (r.id, r.clicked);
+                if !alone {
+                    let r = ui.action("new", text::NEW_SERVER, ActionLook::Underlined);
+                    new = (r.id, r.clicked);
+                }
             },
             |ui| {
+                // Without the pack repository there is no server to list or to make: one sentence says so.
+                if alone {
+                    ui.paragraph(text::SERVERS_NEED_PACK, TextLook::small(Tone::Muted));
+                    return;
+                }
                 // Before the api has answered, the one line a server has: its name and nothing to press.
                 if lines.is_empty() {
                     ui.node("serverRow", Self::row_style(), |ui| Self::who(ui, text::SERVER_NAME, "", false));
@@ -1154,6 +1222,7 @@ impl Home for LauncherHome {
                 Some(Page::AddMod(_)) => pages::add_mod::build(self, ui),
                 Some(Page::Server) => pages::server::build(self, ui),
                 Some(Page::Setup) => pages::setup::build(self, ui),
+                Some(Page::FromFile) => pages::from_file::build(self, ui),
             });
         });
         self.ids.scroll = r.id;
@@ -1186,6 +1255,7 @@ impl Home for LauncherHome {
                 }
                 // The page's `back` listener.
                 Want::Back => self.back(),
+                Want::FromFile => self.open(Page::FromFile),
                 Want::ServerStart => self.send_server(Tag::ServerStart, "POST", "/api/server/start", None),
                 // stopServer.
                 Want::ServerStop => {
@@ -1218,6 +1288,8 @@ impl Home for LauncherHome {
         if !self.started {
             self.started = true;
             self.send(Tag::JavaFound, "GET", "/api/java/found", None);
+            self.send(Tag::PrismFound, "GET", "/api/prism/found", None);
+            self.send(Tag::Place, "GET", "/api/place", None);
             self.load_profiles();
             self.load_server();
             wanted = true;
@@ -1232,11 +1304,12 @@ impl Home for LauncherHome {
             wanted = true;
         }
         if on_screen {
-            if now >= self.next_server && !self.asking(&Tag::Server) {
+            if self.pack && now >= self.next_server && !self.asking(&Tag::Server) {
                 self.load_server();
                 wanted = true;
             }
             wanted |= pages::setup::poll(self, now);
+            wanted |= pages::from_file::poll(self, now);
             wanted |= pages::add_mod::poll(self, now);
             // A stand-in for the page's reload on window focus (its `focus` listener): mere_app has no such event.
             if now >= self.next_profiles && !self.asking(&Tag::Profiles) {
@@ -1264,9 +1337,12 @@ impl Home for LauncherHome {
         }
         let mut due: Vec<f64> = Vec::new();
         if self.on_screen {
-            due.push(self.next_server);
+            if self.pack {
+                due.push(self.next_server);
+            }
             due.push(self.next_profiles);
             due.extend(pages::setup::due(self));
+            due.extend(pages::from_file::due(self));
             due.extend(pages::add_mod::due(self));
         }
         if self.launching.as_ref().is_some_and(|l| !l.over) {

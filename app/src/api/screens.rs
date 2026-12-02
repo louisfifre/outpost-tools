@@ -240,7 +240,7 @@ fn not_built(sentence: &str) -> Reply {
 
 impl Api {
     fn data_dir(&self) -> PathBuf {
-        self.repo.join("run").join("app")
+        self.data.clone()
     }
 
     fn servers_dir(&self) -> PathBuf {
@@ -252,9 +252,9 @@ impl Api {
         servers::list_servers(&self.servers_dir()).servers.into_iter().find(|s| s.dir.file_name().is_some_and(|n| n.to_string_lossy() == id))
     }
 
-    fn prism_accounts(&self) -> Vec<Account> {
-        let Some(file) = self.config().ok().and_then(|c| c.prism.as_ref().ok()).and_then(|p| Some(p.parent()?.join("accounts.json"))) else { return Vec::new() };
-        fs::read(file).map(|b| parse_prism_accounts(&b)).unwrap_or_default()
+    pub(super) fn prism_accounts(&self) -> Vec<Account> {
+        let Ok(paths) = self.prism_paths() else { return Vec::new() };
+        fs::read(paths.data.join("accounts.json")).map(|b| parse_prism_accounts(&b)).unwrap_or_default()
     }
 
     fn chosen_account(&self) -> Option<String> {
@@ -323,7 +323,7 @@ impl Api {
     }
 
     fn skin_of(&self, name: &str) -> Reply {
-        let jar = self.config().ok().and_then(|c| c.prism.as_ref().ok()).and_then(|p| skin::find_client_jar(&p.parent()?.join("libraries")));
+        let jar = self.prism_paths().ok().and_then(|paths| skin::find_client_jar(&paths.data.join("libraries")));
         skin_reply(&self.data_dir(), name, &skin::Http::new(), jar.as_deref())
     }
 

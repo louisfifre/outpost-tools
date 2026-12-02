@@ -4,7 +4,7 @@
 use std::{
     fs,
     os::windows::process::CommandExt,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command},
 };
 
@@ -86,6 +86,46 @@ pub fn start(program: impl AsRef<std::ffi::OsStr>, args: &[&str]) -> std::io::Re
     Command::new(program).args(args).spawn().map(|_| ())
 }
 
+// Windows' own "open file" dialog: one file chosen, None when the person cancels. `filter_label` and `pattern` make
+// the one entry of the type list ("Profile files (*.mrpack)", "*.mrpack"). It needs no program and no script: the
+// call is made from whichever thread the request runs on, so COM is started on it for the dialog's shell parts.
+pub fn open_file_dialog(title: &str, filter_label: &str, pattern: &str) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::{
+        System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
+        UI::{
+            Controls::Dialogs::{GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW},
+            WindowsAndMessaging::GetForegroundWindow,
+        },
+    };
+    let wide = |text: &str| -> Vec<u16> { text.encode_utf16().collect() };
+    let mut filter = wide(filter_label);
+    filter.push(0);
+    filter.extend(wide(pattern));
+    filter.extend([0, 0]);
+    let mut title = wide(title);
+    title.push(0);
+    let mut buffer = vec![0u16; 32768];
+    let mut dialog: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+    dialog.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+    dialog.hwndOwner = unsafe { GetForegroundWindow() };
+    dialog.lpstrFilter = filter.as_ptr();
+    dialog.lpstrFile = buffer.as_mut_ptr();
+    dialog.nMaxFile = buffer.len() as u32;
+    dialog.lpstrTitle = title.as_ptr();
+    dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
+    // S_OK and S_FALSE both count a use that must be undone; a failure (the thread is set up otherwise) must not be.
+    let com = unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) } >= 0;
+    let chosen = unsafe { GetOpenFileNameW(&mut dialog) } != 0;
+    if com {
+        unsafe { CoUninitialize() };
+    }
+    if !chosen {
+        return None;
+    }
+    let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+    Some(PathBuf::from(std::ffi::OsString::from_wide(&buffer[..end])))
+}
 // True for the first launcher. A second one brings the first one's window to the front and gives up: Windows
 // keeps a named lock while the first runs, and the first wrote where its window is. The name is the same for both
 // launchers (the page's and the native one): they never run together.

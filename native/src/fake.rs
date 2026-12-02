@@ -82,6 +82,9 @@ pub fn fixture() -> FakeApi {
         }),
     );
     api.set_get("/api/launch", json!({"id": null, "state": "none"}));
+    // Prism is there with one account: the set-up does not open, and every picture stays as it was.
+    prism_present(&api, 1, false);
+    api.set_get("/api/place", json!({"pack": true, "fromZip": false, "data": ""}));
     api.set_get("/api/mods/exploration", exploration_mods());
     api.set_get("/api/mods/atelier", json!({"gameVersion": "26.3", "gameVersions": ["26.3", "26.2", "26.1"], "fabric": null, "mods": []}));
     api
@@ -235,6 +238,11 @@ pub fn board_servers(api: &FakeApi) {
     );
 }
 
+/// A copy with no pack repository (`pack` false), and whether it runs from inside a zip.
+pub fn standalone(api: &FakeApi, from_zip: bool) {
+    api.set_get("/api/place", json!({"pack": false, "fromZip": from_zip, "data": ""}));
+}
+
 /// The Java step of the first start (`/api/java`): no Java on the PC, a download of `size` bytes on offer.
 pub fn java_missing(api: &FakeApi, size: u64) {
     api.set_get("/api/java", json!({"state": "missing", "size": size}));
@@ -249,7 +257,60 @@ pub fn java_present(api: &FakeApi) {
     api.set_get("/api/java/found", json!({"found": true, "version": "25.0.5"}));
 }
 
+/// The Prism step of the first start (`/api/prism`): no Prism, a download of `size` bytes on offer.
+pub fn prism_missing(api: &FakeApi, size: u64) {
+    api.set_get("/api/prism", json!({"state": "missing", "size": size, "accounts": 0, "running": false}));
+    // What the app reads at its start (`/api/prism/found`): with none, it opens the set-up before Home.
+    api.set_get("/api/prism/found", json!({"found": false, "accounts": 0}));
+    api.set_post("/api/prism/download", 200, json!({}));
+    api.set_post("/api/prism/stop", 200, json!({}));
+}
+
+/// Prism is there with `accounts` accounts, and `running` says whether a Prism process runs: with no account the app
+/// opens the set-up on its sign-in.
+pub fn prism_present(api: &FakeApi, accounts: u64, running: bool) {
+    api.set_get("/api/prism", json!({"state": "found", "version": "11.1.1", "accounts": accounts, "running": running}));
+    api.set_get("/api/prism/found", json!({"found": true, "accounts": accounts}));
+    api.set_post("/api/prism/sign-in", 200, json!({}));
+}
+
+/// The Prism step while the download runs, `done` bytes of `total` in.
+pub fn prism_downloading(api: &FakeApi, done: u64, total: u64) {
+    api.set_get("/api/prism", json!({"state": "downloading", "stage": "downloading", "done": done, "total": total, "accounts": 0, "running": false}));
+}
+
 /// The same step while the download runs, `done` bytes of `total` in.
 pub fn java_downloading(api: &FakeApi, done: u64, total: u64) {
     api.set_get("/api/java", json!({"state": "downloading", "stage": "downloading", "done": done, "total": total}));
+}
+
+/// The page that adds a profile from a file, with a sample pack: the file window answers a path, the file reads as
+/// "Sample Pack" with three mods, and the installation is at its first file.
+pub fn pack_sample(api: &FakeApi) {
+    api.set_post("/api/profiles/pick", 200, json!({"path": "C:\\Code\\sample-pack.mrpack"}));
+    api.set_post(
+        "/api/profiles/read",
+        200,
+        json!({
+            "name": "Sample Pack", "version": "1.0.0", "game": "1.21.10", "loader": "fabric", "loaderVersion": "0.17.2",
+            "mods": [{"name": "sodium", "file": "sodium-0.7.3.jar"}, {"name": "lithium", "file": "lithium-0.16.2.jar"}, {"name": "iris", "file": "iris-1.9.6.jar"}]
+        }),
+    );
+    api.set_post("/api/profiles/install", 200, json!({}));
+    api.set_get("/api/profiles/install", json!({"state": "installing", "done": 1, "total": 3, "current": "lithium-0.16.2.jar"}));
+}
+
+/// The installation of the sample pack is over: its profile is `sample-pack`.
+pub fn pack_installed(api: &FakeApi) {
+    api.set_get("/api/profiles/install", json!({"state": "done", "id": "sample-pack", "name": "Sample Pack"}));
+}
+
+/// The api cannot read the chosen file.
+pub fn pack_unreadable(api: &FakeApi) {
+    api.set_post("/api/profiles/read", 422, json!({"error": "unreadable", "why": "This profile file cannot be read: not a zip"}));
+}
+
+/// Add is refused because Prism runs.
+pub fn pack_prism_running(api: &FakeApi) {
+    api.set_post("/api/profiles/install", 409, json!({"error": "prism-running"}));
 }

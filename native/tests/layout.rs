@@ -65,9 +65,11 @@ fn l4_the_numbers_at_1400() {
     assert!((section.x - left).abs() < 0.01 && (section.y - top).abs() < 0.01 && (section.w - part).abs() < 0.01, "profiles section: {section:?}");
     let head = 2.0 * GAP + mere_ui::BODY_LINE + 2.0 * INSET_HAIR;
     let below = top + FRAME + head + INSET_HAIR;
-    // Both actions end at their part's right edge, in the head's line.
-    let (new_profile, new_server) = (r(ids.new_profile), r(ids.new_server));
-    assert!((new_profile.x + new_profile.w - (left + part)).abs() < 0.01, "{new_profile:?}");
+    // The last action of each head ends at its part's right edge, in the head's line: the profiles' is From a file,
+    // with New profile before it.
+    let (new_profile, from_file, new_server) = (r(ids.new_profile), r(ids.from_file), r(ids.new_server));
+    assert!((from_file.x + from_file.w - (left + part)).abs() < 0.01, "{from_file:?}");
+    assert!(new_profile.x + new_profile.w <= from_file.x && (new_profile.y - from_file.y).abs() < 0.01, "{new_profile:?} {from_file:?}");
     assert!((new_server.x + new_server.w - (left + 2.0 * part + COLUMNS_GAP)).abs() < 0.01, "{new_server:?}");
     assert!(new_profile.y > top && new_profile.y + new_profile.h < below, "{new_profile:?}");
     let first = &ids.rows[0];
@@ -102,7 +104,7 @@ fn l5_nothing_is_clipped_or_overlapped() {
         let (a, b) = (ui.rect(ids.profiles).unwrap(), ui.rect(ids.server).unwrap());
         assert!(a.intersect(&b).w <= 0.0 || a.intersect(&b).h <= 0.0, "{w}x{h}: the parts overlap: {a:?} {b:?}");
         let mut rects: Vec<Rect> = ids.rows.iter().flat_map(|r| [r.row, r.play]).map(|i| ui.rect(i).unwrap()).collect();
-        rects.extend([ui.rect(ids.server_row).unwrap(), ui.rect(ids.server_play).unwrap(), ui.rect(ids.new_profile).unwrap(), ui.rect(ids.new_server).unwrap()]);
+        rects.extend([ui.rect(ids.server_row).unwrap(), ui.rect(ids.server_play).unwrap(), ui.rect(ids.new_profile).unwrap(), ui.rect(ids.from_file).unwrap(), ui.rect(ids.new_server).unwrap()]);
         for r in rects {
             assert!(r.x >= 20.0 - 0.01 && r.x + r.w <= w - 20.0 + 0.01, "{w}x{h}: {r:?} leaves the page's margins");
         }

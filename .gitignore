@@ -7,3 +7,5 @@ relief/target/
 run/
 # A local [patch] of mere-ui (README, Building)
 .cargo/
+# The release zip (release.ps1)
+dist/

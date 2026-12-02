@@ -35,6 +35,10 @@ impl Slow {
 
 impl Backend for Slow {
     fn ask(&self, _: &str, path: &str, _: &[u8]) -> Answer {
+        // Where the program stands is answered at once: the servers are asked only once it says it is beside a pack.
+        if path == "/api/place" {
+            return Answer { status: 200, body: br#"{"pack":true,"fromZip":false,"data":""}"#.to_vec() };
+        }
         if path == "/api/server" {
             self.server.fetch_add(1, Ordering::SeqCst);
         }
@@ -80,7 +84,12 @@ fn a_request_that_panics_answers_500_and_the_bridge_is_free_again() {
 fn a_poll_still_asked_is_not_asked_again() {
     let slow = Arc::new(Slow::default());
     let mut home = LauncherHome::new(Bridge::threads(slow.clone()), Calendar::fixed());
-    home.poll(0.0, true);
+    // The first poll asks where the program stands; its answer, taken by a later poll, asks the server.
+    let until = Instant::now() + Duration::from_secs(5);
+    while slow.server.load(Ordering::SeqCst) < 1 && Instant::now() < until {
+        home.poll(0.0, true);
+        std::thread::sleep(Duration::from_millis(5));
+    }
     wait_for(&slow.server, 1);
     // The server is polled every 3 s: three more times due while the first answer has not come.
     for now in [3.5, 7.0, 10.5] {

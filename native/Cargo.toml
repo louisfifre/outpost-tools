@@ -1,6 +1,6 @@
 [package]
 name = "outpost-tools"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
 description = "Outpost Tools: the world preview's window with the Home of its tools, drawn with mere-ui, answering through app's own api."
 publish = false

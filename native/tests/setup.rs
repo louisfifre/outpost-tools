@@ -5,7 +5,8 @@ mod common;
 use std::sync::Arc;
 
 use common::*;
-use outpost_tools::fake::{FakeApi, fixture, java_downloading, java_missing, java_present};
+use outpost_tools::fake::{FakeApi, fixture, java_downloading, java_missing, java_present, prism_downloading, prism_missing, prism_present};
+use outpost_tools::text;
 use outpost_tools::pages::Page;
 use mere_app::{App, Event};
 use mere_math::Vec2;
@@ -98,13 +99,15 @@ fn e2_java_downloading() {
     assert_eq!(rig.api.count("POST", "/api/java/stop"), 1);
 }
 
-/// A Java already on the PC is said, and the page asks no more.
+/// A Java already on the PC moves the set-up on to its next step, and the page asks about Java no more.
 #[test]
-fn a_found_java_is_said() {
+fn a_found_java_moves_the_set_up_on_to_prism() {
     let api = Arc::new(fixture());
     api.set_get("/api/java", serde_json::json!({"state": "found", "version": "25.0.5"}));
-    let mut rig = setup_rig(api, 1400, 940);
-    assert!(rig.says("Java 25.0.5 is ready."));
+    prism_missing(&api, 50 * MB);
+    let mut rig = later_step_rig(api);
+    assert!(tells(&rig, text::PRISM_NEEDED) && !rig.says(text::JAVA_NEEDED));
+    assert_eq!(rig.home().pages.setup.step(), 1);
     let asked = rig.api.count("GET", "/api/java");
     rig.wait(20.0);
     assert_eq!(rig.api.count("GET", "/api/java"), asked);
@@ -181,4 +184,160 @@ fn the_bar_has_no_tools_and_no_account_while_the_set_up_shows() {
     for back in ["Home", "Preview", "PlayerOne"] {
         assert!(words.contains(&back.to_string()), "{back} is back in the bar: {words:?}");
     }
+}
+
+/// Java found, as the api answers it once it is there.
+fn api_with_java_found() -> Arc<FakeApi> {
+    let api = Arc::new(fixture());
+    api.set_get("/api/java", serde_json::json!({"state": "found", "version": "25.0.5"}));
+    java_present(&api);
+    api
+}
+
+/// The set-up over a Java that is there: it takes a few polls to ask Java, then Prism, so the clock is moved on.
+fn later_step_rig(api: Arc<FakeApi>) -> Rig {
+    let mut rig = setup_rig(api, 1400, 940);
+    rig.wait(3.0);
+    rig
+}
+
+/// Whether the page says a sentence, whichever way it wraps it over lines.
+fn tells(rig: &Rig, sentence: &str) -> bool {
+    rig.texts().iter().map(|t| t.1.as_str()).collect::<Vec<_>>().join(" ").contains(sentence)
+}
+
+/// Presses the action whose words are `words`.
+fn press(rig: &mut Rig, words: &str) {
+    let at = rig.texts().into_iter().find(|t| t.1 == words).unwrap_or_else(|| panic!("{words:?} is not shown")).0;
+    rig.click_at(Vec2::new(at.x + 4.0, at.y + 4.0));
+}
+
+/// The Prism step: its sentence, its download with the size and where it comes from; pressing it asks the api, and the
+/// bar follows the api.
+#[test]
+fn the_prism_step_offers_its_download_and_shows_how_far_it_is() {
+    let api = api_with_java_found();
+    prism_missing(&api, 50 * MB);
+    let mut rig = later_step_rig(api);
+    for words in [text::PRISM_NEEDED, "Download Prism (50 MB)", text::PRISM_FROM, "Later"] {
+        assert!(tells(&rig, words), "the step says {words:?}: {:?}", rig.texts().iter().map(|t| t.1.as_str()).collect::<Vec<_>>());
+    }
+    assert!(!tells(&rig, text::SIGN_IN_NEEDED));
+    prism_downloading(&rig.api, 0, 50 * MB);
+    press(&mut rig, "Download Prism (50 MB)");
+    assert_eq!(rig.api.count("POST", "/api/prism/download"), 1);
+    assert!(rig.says(text::PRISM_DOWNLOADING));
+    prism_downloading(&rig.api, 20 * MB, 50 * MB);
+    rig.wait(1.0);
+    assert!(rig.says("20 of 50 MB") && rig.says("Stop"), "{:?}", rig.texts().iter().map(|t| t.1.as_str()).collect::<Vec<_>>());
+    press(&mut rig, "Stop");
+    assert_eq!(rig.api.count("POST", "/api/prism/stop"), 1);
+}
+
+/// A Prism that cannot be sized says why and still offers its download.
+#[test]
+fn an_unreachable_github_is_said_and_the_prism_download_stays_on_offer() {
+    let api = api_with_java_found();
+    api.set_get("/api/prism", serde_json::json!({"state": "missing", "error": "GitHub could not be reached", "accounts": 0, "running": false}));
+    let rig = later_step_rig(api);
+    assert!(rig.says("GitHub could not be reached") && rig.says("Download Prism"));
+}
+
+/// Later on the Prism step closes the set-up, as on the Java step.
+#[test]
+fn later_on_the_prism_step_leaves() {
+    let api = api_with_java_found();
+    prism_missing(&api, 50 * MB);
+    let mut rig = later_step_rig(api);
+    press(&mut rig, "Later");
+    assert_eq!(rig.home().page(), None);
+    assert_eq!(rig.api.count("POST", "/api/prism/download"), 0);
+}
+
+/// The sign-in: its sentence and button; the button opens Prism's window and the page waits; Prism seen and then gone
+/// with no account brings the sentence back; an account closes the set-up onto Home.
+#[test]
+fn the_sign_in_step_waits_for_prisms_window_and_ends_with_an_account() {
+    let api = api_with_java_found();
+    prism_present(&api, 0, false);
+    let mut rig = later_step_rig(api);
+    assert!(tells(&rig, text::SIGN_IN_NEEDED) && rig.says(text::SIGN_IN));
+    assert_eq!(rig.home().pages.setup.step(), 2);
+    assert!(!tells(&rig, text::PRISM_NEEDED));
+    press(&mut rig, text::SIGN_IN);
+    assert_eq!(rig.api.count("POST", "/api/prism/sign-in"), 1);
+    assert!(tells(&rig, text::SIGN_IN_WAITING) && !tells(&rig, text::SIGN_IN_NEEDED) && !rig.says(text::SIGN_IN));
+
+    // Prism is not seen yet: waiting goes on. Then it is seen, and still waited for.
+    rig.wait(2.0);
+    assert!(tells(&rig, text::SIGN_IN_WAITING));
+    prism_present(&rig.api, 0, true);
+    rig.wait(2.0);
+    assert!(tells(&rig, text::SIGN_IN_WAITING));
+    // Its window is closed with no account: back to the sentence and the button.
+    prism_present(&rig.api, 0, false);
+    rig.wait(2.0);
+    assert!(tells(&rig, text::SIGN_IN_NEEDED) && rig.says(text::SIGN_IN) && !tells(&rig, text::SIGN_IN_WAITING));
+
+    // Again, and this time the account comes.
+    press(&mut rig, text::SIGN_IN);
+    assert_eq!(rig.api.count("POST", "/api/prism/sign-in"), 2);
+    prism_present(&rig.api, 0, true);
+    rig.wait(2.0);
+    let asked = rig.api.count("GET", "/api/accounts");
+    prism_present(&rig.api, 1, true);
+    rig.wait(2.0);
+    assert_eq!(rig.home().page(), None, "the set-up closed onto Home");
+    assert!(rig.api.count("GET", "/api/accounts") > asked, "the bar asks the accounts again");
+}
+
+/// Prism's window that the api could not open says so, and the button stays.
+#[test]
+fn a_sign_in_the_api_refused_is_said() {
+    let api = api_with_java_found();
+    prism_present(&api, 0, false);
+    api.set_post("/api/prism/sign-in", 500, serde_json::json!({"error": "Prism is not downloaded yet."}));
+    let mut rig = later_step_rig(api);
+    press(&mut rig, text::SIGN_IN);
+    assert!(tells(&rig, text::SIGN_IN_NEEDED) && rig.says(text::FAILED) && rig.says(text::SIGN_IN) && !tells(&rig, text::SIGN_IN_WAITING));
+}
+
+/// The app opens on the set-up when Prism is missing or has no account, and on Home when it has one; the answer is
+/// asked of the files alone (`/api/prism/found`).
+#[test]
+fn the_app_opens_on_the_set_up_for_a_missing_prism_or_an_empty_one_and_on_home_otherwise() {
+    let api = api_with_java_found();
+    prism_missing(&api, 50 * MB);
+    let mut rig = Rig::with_api(api, 1400, 940, true, true);
+    rig.wait(3.0);
+    assert_eq!(rig.home().page(), Some(&Page::Setup));
+    assert_eq!(rig.api.count("GET", "/api/prism/found"), 1);
+    assert!(tells(&rig, text::PRISM_NEEDED));
+
+    let api = api_with_java_found();
+    prism_present(&api, 0, false);
+    let mut rig = Rig::with_api(api, 1400, 940, true, true);
+    rig.wait(3.0);
+    assert_eq!(rig.home().page(), Some(&Page::Setup));
+    assert!(tells(&rig, text::SIGN_IN_NEEDED));
+
+    // The fake's defaults: Java, Prism and one account.
+    let api = Arc::new(fixture());
+    java_present(&api);
+    let rig = Rig::with_api(api, 1400, 940, true, true);
+    assert_eq!(rig.home().page(), None);
+    assert!(rig.says("Exploration"));
+}
+
+/// Java and Prism both missing open the set-up once, and Later leaves it for good.
+#[test]
+fn two_answers_that_need_the_set_up_open_it_once() {
+    let api = api_with_java(51);
+    prism_missing(&api, 50 * MB);
+    let mut rig = Rig::with_api(api, 1400, 940, true, true);
+    assert_eq!(rig.home().page(), Some(&Page::Setup));
+    press(&mut rig, "Later");
+    assert_eq!(rig.home().page(), None);
+    rig.wait(30.0);
+    assert_eq!(rig.home().page(), None);
 }

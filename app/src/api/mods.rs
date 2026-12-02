@@ -48,6 +48,10 @@ pub trait Outside: Http + Send + Sync {
     fn open(&self, url: &str) -> Result<(), String>;
     /// Asks the person for a jar; None when they chose none.
     fn pick_file(&self) -> Option<PathBuf>;
+    /// Asks the person for a profile file (.mrpack); None when they chose none.
+    fn pick_pack(&self) -> Option<PathBuf> {
+        None
+    }
     /// Asks the person for a folder; None when they chose none. The servers folder is chosen through the same door.
     fn pick_folder(&self) -> Option<PathBuf> {
         None
@@ -68,7 +72,7 @@ impl Http for Arc<dyn Outside> {
 }
 
 // The lists of Mojang and Fabric come through the same door as Modrinth's answers.
-struct Wire(Arc<dyn Outside>);
+pub(super) struct Wire(pub(super) Arc<dyn Outside>);
 
 impl Fetch for Wire {
     fn get(&self, url: &str) -> Result<Vec<u8>, InstanceError> {
@@ -102,16 +106,12 @@ impl Outside for Real {
     }
 
     fn pick_file(&self) -> Option<PathBuf> {
-        let script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; \
-            $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }; \
-            $dialog = New-Object System.Windows.Forms.OpenFileDialog; \
-            $dialog.Filter = 'Mods (*.jar)|*.jar'; $dialog.Title = 'Add a mod'; \
-            if ($dialog.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($dialog.FileName) }";
-        let out = system::hidden("pwsh").args(["-NoProfile", "-STA", "-Command", script]).output().ok()?;
-        let chosen = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        (!chosen.is_empty()).then(|| PathBuf::from(chosen))
+        system::open_file_dialog("Add a mod", "Mods (*.jar)", "*.jar")
     }
 
+    fn pick_pack(&self) -> Option<PathBuf> {
+        system::open_file_dialog("Add a profile from a file", "Profile files (*.mrpack)", "*.mrpack")
+    }
     fn pick_folder(&self) -> Option<PathBuf> {
         let script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms;             $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true };             $dialog = New-Object System.Windows.Forms.FolderBrowserDialog;             $dialog.Description = 'Choose the servers folder'; $dialog.ShowNewFolderButton = $true;             if ($dialog.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($dialog.SelectedPath) }";
         let out = system::hidden("pwsh").args(["-NoProfile", "-STA", "-Command", script]).output().ok()?;
@@ -312,7 +312,7 @@ impl Api {
     }
 
     // Prism keeps its instances in memory and the game holds its jars: nothing of a profile changes while it runs.
-    fn mods_locked(&self, outside: &Arc<dyn Outside>) -> bool {
+    pub(super) fn mods_locked(&self, outside: &Arc<dyn Outside>) -> bool {
         outside.locked().unwrap_or_else(|| {
             let mut live = self.live();
             super::profiles::prism_running(&mut live)
@@ -563,6 +563,7 @@ pub mod canned {
         pub asked: Mutex<Vec<String>>,
         pub opened: Mutex<Vec<String>>,
         pub file: Mutex<Option<PathBuf>>,
+        pub pack: Mutex<Option<PathBuf>>,
         pub folder: Mutex<Option<PathBuf>>,
         pub locked: Mutex<Option<bool>>,
     }
@@ -606,6 +607,9 @@ pub mod canned {
         }
         fn pick_file(&self) -> Option<PathBuf> {
             self.file.lock().unwrap().clone()
+        }
+        fn pick_pack(&self) -> Option<PathBuf> {
+            self.pack.lock().unwrap().clone()
         }
         fn pick_folder(&self) -> Option<PathBuf> {
             self.folder.lock().unwrap().clone()
