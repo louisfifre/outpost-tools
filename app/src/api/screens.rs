@@ -252,7 +252,7 @@ impl Api {
         servers::list_servers(&self.servers_dir()).servers.into_iter().find(|s| s.dir.file_name().is_some_and(|n| n.to_string_lossy() == id))
     }
 
-    fn prism_accounts(&self) -> Vec<Account> {
+    pub(super) fn prism_accounts(&self) -> Vec<Account> {
         let Ok(paths) = self.prism_paths() else { return Vec::new() };
         fs::read(paths.data.join("accounts.json")).map(|b| parse_prism_accounts(&b)).unwrap_or_default()
     }

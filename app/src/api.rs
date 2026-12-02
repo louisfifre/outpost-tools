@@ -17,6 +17,7 @@ pub mod mods;
 pub mod mrpack;
 mod preview;
 mod prism_portable;
+mod prism_setup;
 mod profiles;
 mod screens;
 mod server_run;
@@ -196,11 +197,7 @@ impl Api {
 
     // Why something failed, kept in run\launcher.log: the only trace once the window is gone.
     pub fn write_log(&self, line: &str) {
-        use std::io::Write;
-        let _ = fs::create_dir_all(self.log.parent().unwrap());
-        if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(&self.log) {
-            let _ = writeln!(file, "{} {line}", now_text());
-        }
+        append_log(&self.log, line);
     }
 
     // A request that panicked while it held the lock leaves it poisoned. What it guards (the processes followed, the
@@ -293,6 +290,8 @@ impl Api {
                 }
                 "/api/java" => self.java_state(),
                 "/api/java/found" => self.java_found(),
+                "/api/prism" => self.prism_state(),
+                "/api/prism/found" => self.prism_found_state(),
                 "/api/ping" => Reply::empty(200),
                 "/api/place" => {
                     let from_zip = std::env::current_exe().is_ok_and(|exe| crate::run_from_zip(&exe));
@@ -320,6 +319,9 @@ impl Api {
             }),
             "/api/java/download" => Ok(self.java_download()),
             "/api/java/stop" => Ok(self.java_stop()),
+            "/api/prism/download" => Ok(self.prism_download()),
+            "/api/prism/stop" => Ok(self.prism_stop()),
+            "/api/prism/sign-in" => self.prism_sign_in(),
             "/api/server/start" => self.server_start(),
             "/api/server/stop" => self.server_stop(),
             "/api/server/folder" => {
@@ -353,6 +355,16 @@ impl Api {
 }
 
 // ---------- small helpers the parts share ----------
+
+// A line in the log file: apart from `write_log` so that a download's thread, which does not hold the api, can say
+// why it failed.
+fn append_log(log: &Path, line: &str) {
+    use std::io::Write;
+    let _ = fs::create_dir_all(log.parent().unwrap());
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(log) {
+        let _ = writeln!(file, "{} {line}", now_text());
+    }
+}
 
 // What scripts/common.ps1 printed: the folders, and Prism's program or "!" and why it was not found. A folder left
 // empty means the script did not run to its end, and its error says why.

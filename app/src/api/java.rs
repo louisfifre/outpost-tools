@@ -398,12 +398,16 @@ fn copy_hashed(
 // Saves `package`'s zip to `dest`. This is the one call that downloads an archive, so no test runs it. The file is
 // checked by `install_zip`, not here.
 pub fn download(package: &JavaPackage, dest: &Path, on: OnProgress) -> Result<(), String> {
+    download_url(&package.url, package.size, dest, on)
+}
+
+// The same for any file of a known size (Prism's zip too): the URL and the size are given.
+pub fn download_url(url: &str, size: u64, dest: &Path, on: OnProgress) -> Result<(), String> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("The download folder could not be made: {e}"))?;
     }
-    let mut response =
-        Http::for_download().agent.get(&package.url).call().map_err(|e| format!("The download failed: {e}"))?;
-    save_stream(&mut response.body_mut().as_reader(), dest, package.size, on)
+    let mut response = Http::for_download().agent.get(url).call().map_err(|e| format!("The download failed: {e}"))?;
+    save_stream(&mut response.body_mut().as_reader(), dest, size, on)
 }
 
 // Writes a stream to `dest` and checks its length against the package's. A file that failed or came short is
