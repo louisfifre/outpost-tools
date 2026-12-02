@@ -103,7 +103,7 @@ fn the_measured_strip_is_the_laid_out_strip() {
 fn the_bar_gives_way_in_its_order() {
     let coarse = GREYED;
     assert_eq!(
-        forms_while_narrowing(Some("Louis"), RELIEF, coarse),
+        forms_while_narrowing(Some("Steve"), RELIEF, coarse),
         vec![
             with_account(form(&[], true, false)),
             form(&[], true, false),
@@ -117,7 +117,7 @@ fn the_bar_gives_way_in_its_order() {
         "greyed world"
     );
     // With every view on there is nothing greyed to move: the views go from the end.
-    let all_on = forms_while_narrowing(Some("Louis"), RELIEF, [false; VIEW_COUNT]);
+    let all_on = forms_while_narrowing(Some("Steve"), RELIEF, [false; VIEW_COUNT]);
     let expected = vec![
         with_account(form(&[], true, false)),
         form(&[], true, false),
@@ -146,7 +146,7 @@ fn the_bar_gives_way_in_its_order() {
 /// room next to the window's buttons. At the window's least width it gives up nothing.
 #[test]
 fn home_gives_up_the_account_and_never_the_word() {
-    let home = |w: f32| Inputs { width: w, account: Some("Louis"), account_mark: 0.0, preview_open: false, pressed: 2, disabled: [false; VIEW_COUNT] };
+    let home = |w: f32| Inputs { width: w, account: Some("Steve"), account_mark: 0.0, preview_open: false, pressed: 2, disabled: [false; VIEW_COUNT] };
     assert_eq!(overflow::plan(&home(preview::MIN_SIZE.0)), Form::default());
     assert_eq!(overflow::plan(&home(2560.0)), Form::default());
     let mut seen: Vec<Form> = Vec::new();
@@ -180,7 +180,7 @@ fn the_thresholds_are_printed() {
     for (name, disabled) in [("greyed world", GREYED), ("every view on", [false; VIEW_COUNT])] {
         let mut last: Option<Form> = None;
         for w in (500..=2560).rev() {
-            let f = overflow::plan(&inputs(w as f32, Some("Louis"), RELIEF, disabled));
+            let f = overflow::plan(&inputs(w as f32, Some("Steve"), RELIEF, disabled));
             if last.as_ref() != Some(&f) {
                 println!("{name}: from {w} px down: {f:?}");
                 last = Some(f);
@@ -195,9 +195,9 @@ fn the_thresholds_are_printed() {
 fn the_bar_takes_the_first_form_that_fits() {
     let disabled = GREYED;
     for w in (500..=2560).step_by(3) {
-        let i = inputs(w as f32, Some("Louis"), RELIEF, disabled);
+        let i = inputs(w as f32, Some("Steve"), RELIEF, disabled);
         let chosen = overflow::plan(&i);
-        let order = forms_while_narrowing(Some("Louis"), RELIEF, disabled);
+        let order = forms_while_narrowing(Some("Steve"), RELIEF, disabled);
         let at = order.iter().position(|f| *f == chosen).expect("a form of the order");
         assert!(order[..at].iter().all(|f| !overflow::fits(&i, f)), "{w}: a form before {chosen:?} fits");
     }
@@ -269,7 +269,7 @@ fn at_the_least_width_the_bar_is_in_its_last_form_and_fits() {
 fn at_1000_the_greyed_views_are_in_more() {
     let Some(world) = common::world() else { return };
     assert!(world.coarse(), "the loaded world is a coarse one");
-    let (list, ui, ids) = built(1000.0, state(Some("Louis"), RELIEF), Some(&world));
+    let (list, ui, ids) = built(1000.0, state(Some("Steve"), RELIEF), Some(&world));
     assert_eq!(ids.form, form(&[1, 5, 6], true, false));
     assert_eq!(ids.tabs.len(), 4 + 2, "Relief, Biomes, Vegetation, Temperature, then 2D and 3D");
     assert_ne!(ids.more, Id::ROOT);
@@ -278,7 +278,7 @@ fn at_1000_the_greyed_views_are_in_more() {
         assert!(words.iter().any(|t| t == kept), "{kept} is drawn: {words:?}");
     }
     // The account is given up before the views are, so it is gone here too.
-    for gone in ["Steepness", "Structures", "Section", "Louis"] {
+    for gone in ["Steepness", "Structures", "Section", "Steve"] {
         assert!(!words.iter().any(|t| t == gone), "{gone} is not drawn");
     }
     // "More" is the last of the views, before the 2D and 3D tabs.
@@ -289,9 +289,9 @@ fn at_1000_the_greyed_views_are_in_more() {
 /// Wide enough, nothing is given up.
 #[test]
 fn a_wide_window_keeps_everything() {
-    let (list, _, ids) = built(1920.0, state(Some("Louis"), RELIEF), None);
+    let (list, _, ids) = built(1920.0, state(Some("Steve"), RELIEF), None);
     assert_eq!(ids.form, with_account(form(&[], true, false)));
-    assert!(drawn(&list).iter().any(|t| t == "Louis"), "the account is drawn in the preview tool too");
+    assert!(drawn(&list).iter().any(|t| t == "Steve"), "the account is drawn in the preview tool too");
     assert_eq!(ids.more, Id::ROOT);
     assert_eq!(ids.tabs.len(), VIEW_COUNT + 2);
 }
@@ -301,19 +301,19 @@ fn a_wide_window_keeps_everything() {
 #[test]
 fn home_keeps_its_brand_and_the_preview_tool_has_the_panels_buttons() {
     let w = preview::MIN_SIZE.0;
-    let mut st = state(Some("Louis"), RELIEF);
+    let mut st = state(Some("Steve"), RELIEF);
     st.mode = Mode::Home;
     let (list, _, ids) = built(w, st, None);
     assert!(ids.form.account && ids.form.word, "{:?}", ids.form);
     assert_ne!(ids.brand, Id::ROOT);
     assert_eq!(ids.toggles, [Id::ROOT; 2], "no panel buttons in Home");
     let words = drawn(&list);
-    assert!(words.iter().any(|t| t == "Louis"), "{words:?}");
-    let (list, _, ids) = built(w, state(Some("Louis"), RELIEF), None);
+    assert!(words.iter().any(|t| t == "Steve"), "{words:?}");
+    let (list, _, ids) = built(w, state(Some("Steve"), RELIEF), None);
     assert_eq!(ids.brand, Id::ROOT);
     assert_ne!(ids.toggles, [Id::ROOT; 2]);
     let words = drawn(&list);
-    assert!(!words.iter().any(|t| t == "Louis"), "{words:?}");
+    assert!(!words.iter().any(|t| t == "Steve"), "{words:?}");
 }
 
 /// The pressed view stays among the tabs, at every width and for every view.
@@ -321,7 +321,7 @@ fn home_keeps_its_brand_and_the_preview_tool_has_the_panels_buttons() {
 fn the_pressed_view_is_never_in_more() {
     for view in 0..=SECTION {
         for w in (600..=1500).step_by(25) {
-            let (_, _, ids) = built(w as f32, state(Some("Louis"), view), None);
+            let (_, _, ids) = built(w as f32, state(Some("Steve"), view), None);
             assert!(!ids.form.more.contains(&view), "view {view} at {w}: {:?}", ids.form);
             let shapes = if ids.form.shapes_in_more { 0 } else { 2 };
             assert_eq!(ids.tabs.len(), VIEW_COUNT - ids.form.more.len() + shapes, "view {view} at {w}");

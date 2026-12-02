@@ -625,7 +625,7 @@ fn b8_a_chosen_folder_that_is_not_a_game_is_refused_and_a_game_is_taken() {
 }
 
 #[test]
-fn b9_the_maintainer_s_machine_with_the_list_open() {
+fn b9_a_machine_with_the_list_open() {
     let root = common::root("apply_b9");
     let exploration = holder(&root.join(r"PrismLauncher\instances\Exploration\minecraft"));
     let atelier = holder(&root.join(r"PrismLauncher\instances\Atelier\minecraft"));
