@@ -26,7 +26,7 @@ pub mod skin;
 use std::{
     collections::HashMap,
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Child,
     sync::{Mutex, MutexGuard, OnceLock, PoisonError},
 };
@@ -112,8 +112,26 @@ struct Live {
     system: System,
 }
 
+/// Where the program stands: beside a pack repository it drives, or alone with a folder of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Pack,
+    Standalone,
+}
+
+// Prism's program, the folder of its data and what it is given to use that folder: where the pack's Prism (found by
+// the pack's scripts) and Outpost Tools' own portable one differ.
+struct PrismPaths {
+    pub program: PathBuf,
+    pub data: PathBuf,
+    pub args: Vec<String>,
+}
+
 pub struct Api {
     pub repo: PathBuf,
+    place: Place,
+    // Outpost Tools' own data: `repo\run\app` beside a pack, the program's `data` folder alone.
+    data: PathBuf,
     // The only origin allowed to start or change anything: the page's own.
     origin: String,
     config: OnceLock<Config>,
@@ -130,12 +148,26 @@ pub struct Api {
 
 impl Api {
     pub fn new(repo: PathBuf, origin: String) -> Api {
+        let data = repo.join("run").join("app");
+        let log = repo.join("run").join("launcher.log");
+        Api::build(Place::Pack, repo, data, log, origin)
+    }
+
+    /// An api with no pack repository: everything it writes is under `data`, and what needs the pack says it is not
+    /// available.
+    pub fn standalone(data: PathBuf, origin: String) -> Api {
+        let log = data.join("launcher.log");
+        Api::build(Place::Standalone, data.clone(), data, log, origin)
+    }
+
+    fn build(place: Place, repo: PathBuf, data: PathBuf, log: PathBuf, origin: String) -> Api {
         let mut system = System::new();
         system.refresh_memory();
         let machine_mb = system.total_memory() / (1024 * 1024);
-        let log = repo.join("run").join("launcher.log");
         Api {
             repo,
+            place,
+            data,
             origin,
             config: OnceLock::new(),
             live: Mutex::new(Live { launch: None, server: None, runs: Vec::new(), preview: None, system }),
@@ -145,6 +177,15 @@ impl Api {
             updates_seen: Mutex::new(HashMap::new()),
             searches: mods::Searches::default(),
         }
+    }
+
+    /// Outpost Tools' own data folder.
+    pub fn data(&self) -> &Path {
+        &self.data
+    }
+
+    pub fn is_standalone(&self) -> bool {
+        self.place == Place::Standalone
     }
 
     /// The same api with what starts a server and its Java put in place of the real ones: for tests and pictures.
@@ -171,7 +212,27 @@ impl Api {
     // Only a success is kept: a failure is asked again at the next request, so a pack fixed while the launcher runs
     // is seen without a restart, and no request works on empty paths.
     fn config(&self) -> Result<&Config, Failure> {
+        // Without a pack there is no scripts\common.ps1 to ask: never start PowerShell for it.
+        if self.is_standalone() {
+            return Err(Failure::Unavailable("not available without the pack repository".into()));
+        }
         self.config_from(|| self.read_config())
+    }
+
+    // Prism as this place has it: the pack's, found by its scripts, or Outpost Tools' own portable one.
+    fn prism_paths(&self) -> Result<PrismPaths, Failure> {
+        if self.is_standalone() {
+            let layout = prism_portable::Layout::new(&self.data);
+            let program = layout.program();
+            if !program.is_file() {
+                return Err(Failure::Internal("Prism is not downloaded yet.".into()));
+            }
+            let args = vec!["--dir".to_string(), layout.data_dir.to_string_lossy().into_owned()];
+            return Ok(PrismPaths { program, data: layout.data_dir, args });
+        }
+        let program = self.config()?.prism.as_ref().map_err(|why| Failure::Internal(why.clone()))?.clone();
+        let data = program.parent().unwrap().to_path_buf();
+        Ok(PrismPaths { program, data, args: Vec::new() })
     }
 
     fn config_from(&self, read: impl FnOnce() -> Result<Config, String>) -> Result<&Config, Failure> {
@@ -233,6 +294,10 @@ impl Api {
                 "/api/java" => self.java_state(),
                 "/api/java/found" => self.java_found(),
                 "/api/ping" => Reply::empty(200),
+                "/api/place" => {
+                    let from_zip = std::env::current_exe().is_ok_and(|exe| crate::run_from_zip(&exe));
+                    Reply::json(200, json!({ "pack": !self.is_standalone(), "fromZip": from_zip, "data": self.data.to_string_lossy() }))
+                }
                 // The mods of a profile (api/mods.rs).
                 mods if mods.starts_with("/api/mods/") => self.mods_get(mods)?,
                 "/api/preview" => Reply::json(200, json!({ "available": self.preview_serve().exists(), "url": PREVIEW_URL })),
@@ -270,7 +335,7 @@ impl Api {
                 let mut parts = path.trim_start_matches("/api/").splitn(2, '/');
                 let (action, id) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
                 // Without the pack's folders no instance is found: say why, rather than 404.
-                self.config()?;
+                self.prism_paths()?;
                 let Some(cfg) = self.instance_cfg(id) else { return Ok(Reply::empty(404)) };
                 match action {
                     "launch" => self.launch(id),
@@ -390,6 +455,58 @@ mod tests {
         assert!(api.config_from(|| read(true)).is_ok());
         assert!(api.config_from(|| read(false)).is_ok());
         assert_eq!(asked.get(), 2);
+    }
+
+    // An empty folder under the system's temp, named after the test and emptied first.
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("outpost-api-{name}"));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn json_of(reply: &Reply) -> Value {
+        serde_json::from_slice(&reply.body).unwrap()
+    }
+
+    #[test]
+    fn a_standalone_api_says_so_and_lists_no_profile_without_running_anything() {
+        let dir = temp("standalone_place");
+        let api = Api::standalone(dir.join("data"), "native://test".into());
+        let place = json_of(&api.handle("GET", "/api/place", None, b""));
+        assert_eq!(place["pack"], false);
+        assert_eq!(place["data"], dir.join("data").to_string_lossy().as_ref());
+        let profiles = api.handle("GET", "/api/profiles", None, b"");
+        assert_eq!(profiles.status, 200);
+        assert_eq!(json_of(&profiles)["profiles"], json!([]));
+        // The pack's folders are asked of no script: they are not available, and said so.
+        assert!(matches!(api.config(), Err(Failure::Unavailable(why)) if why == "not available without the pack repository"));
+        assert!(api.config.get().is_none());
+        assert_eq!(api.handle("GET", "/api/server", None, b"").status, 503);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_pack_api_says_so() {
+        let api = Api::new(PathBuf::from(r"C:\Code\no-such-pack"), "native://test".into());
+        assert_eq!(json_of(&api.handle("GET", "/api/place", None, b""))["pack"], true);
+        assert_eq!(api.data(), Path::new(r"C:\Code\no-such-pack\run\app"));
+    }
+
+    #[test]
+    fn the_portable_prism_is_found_by_its_file_and_given_its_data_folder() {
+        let dir = temp("standalone_prism");
+        let data = dir.join("data");
+        let api = Api::standalone(data.clone(), "native://test".into());
+        let missing = api.prism_paths().err().unwrap();
+        assert_eq!(missing.why(), "Prism is not downloaded yet.");
+        fs::create_dir_all(data.join("prism")).unwrap();
+        fs::write(data.join("prism").join("prismlauncher.exe"), b"").unwrap();
+        let paths = api.prism_paths().ok().unwrap();
+        assert_eq!(paths.program, data.join("prism").join("prismlauncher.exe"));
+        assert_eq!(paths.data, data.join("prism-data"));
+        assert_eq!(paths.args, ["--dir".to_string(), data.join("prism-data").to_string_lossy().into_owned()]);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

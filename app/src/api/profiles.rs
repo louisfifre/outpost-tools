@@ -22,12 +22,8 @@ pub(super) struct Launch {
 }
 
 impl Api {
-    fn prism(&self) -> Result<&PathBuf, Failure> {
-        self.config()?.prism.as_ref().map_err(|why| Failure::Internal(why.clone()))
-    }
-
     fn instances(&self) -> Result<PathBuf, Failure> {
-        Ok(self.prism()?.parent().unwrap().join("instances"))
+        Ok(self.prism_paths()?.data.join("instances"))
     }
 
     // The id comes from the page: only a plain folder name that is a real instance.
@@ -68,7 +64,13 @@ impl Api {
             prism_state(&system::processes(&mut live.system))
         };
         let mut profiles = Vec::new();
-        for (id, cfg, game_dir) in self.instance_list()? {
+        // Alone, a copy that has no Prism yet, or no profile yet, simply has none: that is its first start, not a failure.
+        let list = match self.instance_list() {
+            Ok(list) => list,
+            Err(_) if self.is_standalone() && !self.prism_instances_exist() => Vec::new(),
+            Err(failure) => return Err(failure),
+        };
+        for (id, cfg, game_dir) in list {
             // Prism's own setting for what the game opens on: one switch, then a server address or a world.
             let server = cfg.get("JoinServerOnLaunchAddress").unwrap_or_default();
             let world = cfg.get("JoinWorldOnLaunch").unwrap_or_default();
@@ -112,15 +114,22 @@ impl Api {
         })))
     }
 
+    // Whether Prism is downloaded and has an instances folder: the standalone copy's profiles are read only then.
+    fn prism_instances_exist(&self) -> bool {
+        self.instances().is_ok_and(|dir| dir.is_dir())
+    }
+
     pub(super) fn launch(&self, id: &str) -> Result<Reply, Failure> {
-        let prism = self.prism()?.clone();
+        let paths = self.prism_paths()?;
         let mut live = self.live();
         if prism_state(&system::processes(&mut live.system)).games.iter().any(|(game, _)| game == id) {
             return Ok(Reply::empty(409));
         }
         // Starting Prism says nothing about the game: the page then asks /api/launch how it goes.
         let account = self.launch_account();
-        system::start(&prism, &super::screens::launch_args(id, account.as_deref())).map_err(|e| e.to_string())?;
+        let mut args: Vec<&str> = paths.args.iter().map(String::as_str).collect();
+        args.extend(super::screens::launch_args(id, account.as_deref()));
+        system::start(&paths.program, &args).map_err(|e| e.to_string())?;
         live.launch = Some(Launch { id: id.to_string(), at: Instant::now(), saw_game: false, prepared: None });
         Ok(Reply::empty(200))
     }
@@ -319,6 +328,26 @@ mod tests {
         assert_eq!(instance_in(r"java C:\Prism\instances\last"), None);
         assert_eq!(instance_in(r"java C:\Prism\instances\with space\natives"), None);
         assert_eq!(instance_in(r"java C:\Prism\instances\\natives"), None);
+    }
+
+    #[test]
+    fn a_profile_of_the_portable_prism_is_listed_alone() {
+        let dir = std::env::temp_dir().join("outpost-profiles-standalone_list");
+        let _ = fs::remove_dir_all(&dir);
+        let data = dir.join("data");
+        let api = Api::standalone(data.clone(), "native://test".into());
+        let instance = data.join("prism-data").join("instances").join("sample");
+        fs::create_dir_all(&instance).unwrap();
+        fs::write(instance.join("instance.cfg"), "name=Sample\n").unwrap();
+        // The instances are read from Prism's data once its program is there (an empty file stands for it).
+        fs::create_dir_all(data.join("prism")).unwrap();
+        fs::write(data.join("prism").join("prismlauncher.exe"), b"").unwrap();
+        let reply = api.handle("GET", "/api/profiles", None, b"");
+        assert_eq!(reply.status, 200);
+        let body: Value = serde_json::from_slice(&reply.body).unwrap();
+        assert_eq!(body["profiles"][0]["id"], "sample");
+        assert_eq!(body["profiles"][0]["name"], "Sample");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     fn launch(at: Instant) -> Launch {
