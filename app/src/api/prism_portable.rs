@@ -1,11 +1,9 @@
 // Outpost Tools' own Prism Launcher: the portable Windows build, found on GitHub's releases with no account, put in
 // `<root>/prism/` while Prism's data (accounts, instances, settings) lives apart in `<root>/prism-data/`, given to
-// Prism by `--dir`. Replacing the program never touches the data. Nothing here starts Prism or signs in: the
-// command lines are built and handed back to whoever runs them. The set-up (prism_setup.rs) downloads it; a pack's
-// copy still finds the Prism of Scoop through its scripts.
+// Prism by `--dir`. Replacing the program never touches the data. Nothing here starts Prism or signs in. The set-up
+// (prism_setup.rs) downloads it; a pack's copy still finds the Prism of Scoop through its scripts.
 
 use std::{
-    ffi::OsString,
     fs,
     io::{Cursor, Read},
     path::{Component, Path, PathBuf},
@@ -100,13 +98,6 @@ pub fn portable_asset_name(version: &str, arch: Arch) -> String {
     }
 }
 
-/// The newest stable release. One request: GitHub allows 60 an hour with no account. Only its test uses it: the
-/// update at start is not built yet, Prism stays on the pinned version.
-#[allow(dead_code)]
-pub fn latest(net: &impl Fetch, arch: Arch) -> Result<PrismRelease, String> {
-    parse_release(&net.get(&format!("{RELEASES_URL}/latest"))?, arch)
-}
-
 /// A given version, by its tag (Prism's tags are the bare version, `11.1.1`).
 pub fn pinned(net: &impl Fetch, version: &str, arch: Arch) -> Result<PrismRelease, String> {
     if version.is_empty() || !version.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
@@ -134,20 +125,6 @@ pub fn parse_release(body: &[u8], arch: Arch) -> Result<PrismRelease, String> {
         sha256: asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_lowercase),
         version,
     })
-}
-
-/// Downloads the zip of a release and checks its size and its hash. The caller says when to call it: the user
-/// agrees to the download first.
-// The set-up streams the zip to a file instead (java::download_url), to show its progress; this whole-file form stays
-// for the tests' fixtures.
-#[allow(dead_code)]
-pub fn download(net: &impl Fetch, release: &PrismRelease) -> Result<Vec<u8>, String> {
-    let bytes = net.get(&release.url)?;
-    if bytes.len() as u64 != release.size {
-        return Err(format!("{} is {} bytes, GitHub says {}", release.asset, bytes.len(), release.size));
-    }
-    check_sha256(&bytes, release.sha256.as_deref())?;
-    Ok(bytes)
 }
 
 fn check_sha256(bytes: &[u8], expected: Option<&str>) -> Result<(), String> {
@@ -349,41 +326,6 @@ fn extract(zip: &[u8], dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
-// ---------- Command lines ----------
-
-/// A command line to run, not run here. Only the tests build them: the routes start Prism from `prism_paths`, and the
-/// play through Prism is not wired to this yet.
-#[allow(dead_code)]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Command {
-    pub program: PathBuf,
-    pub args: Vec<OsString>,
-}
-
-#[allow(dead_code)]
-fn base(root: &Path) -> Command {
-    let layout = Layout::new(root);
-    Command { program: layout.program(), args: vec!["--dir".into(), layout.data_dir.into_os_string()] }
-}
-
-/// Opens Prism on Outpost Tools' data folder. Prism has no command that opens the sign-in: with no account its
-/// first-start wizard shows it (docs/research/launcher.md, section 4).
-#[allow(dead_code)]
-pub fn sign_in(root: &Path) -> Command {
-    base(root)
-}
-
-/// Launches an instance by its id (its folder name in `prism-data/instances`).
-#[allow(dead_code)]
-pub fn launch(root: &Path, instance: &str) -> Result<Command, String> {
-    if instance.is_empty() || instance.starts_with('-') || instance.contains("..") || instance.contains(['/', '\\']) {
-        return Err(format!("not an instance id: {instance:?}"));
-    }
-    let mut command = base(root);
-    command.args.extend(["--launch".into(), instance.into()]);
-    Ok(command)
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::Write;
@@ -428,37 +370,18 @@ mod tests {
     }
 
     #[test]
-    fn asks_github_for_latest_and_for_a_tag() {
+    fn asks_github_for_a_tag() {
         let seen = std::cell::RefCell::new(Vec::new());
         let net = |url: &str| {
             seen.borrow_mut().push(url.to_string());
             Ok(FIXTURE.to_vec())
         };
-        latest(&net, Arch::X64).unwrap();
         pinned(&net, PINNED_VERSION, Arch::X64).unwrap();
         assert_eq!(
             *seen.borrow(),
-            [
-                "https://api.github.com/repos/PrismLauncher/PrismLauncher/releases/latest",
-                "https://api.github.com/repos/PrismLauncher/PrismLauncher/releases/tags/11.1.1",
-            ]
+            ["https://api.github.com/repos/PrismLauncher/PrismLauncher/releases/tags/11.1.1"]
         );
         assert!(pinned(&net, "../x", Arch::X64).is_err());
-    }
-
-    #[test]
-    fn download_checks_size_and_hash() {
-        let bytes = b"abc".to_vec();
-        let hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        let mut release =
-            PrismRelease { version: "1".into(), asset: "a.zip".into(), url: "u".into(), size: 3, sha256: Some(hash.into()) };
-        let net = |_: &str| Ok(bytes.clone());
-        assert_eq!(download(&net, &release).unwrap(), bytes);
-        release.size = 4;
-        assert!(download(&net, &release).is_err());
-        release.size = 3;
-        release.sha256 = Some("00".into());
-        assert!(download(&net, &release).is_err());
     }
 
     #[test]
@@ -571,27 +494,12 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 
-    #[test]
-    fn builds_the_command_lines() {
-        let root = Path::new("R");
-        let data: OsString = root.join("prism-data").into_os_string();
-        let open = sign_in(root);
-        assert_eq!(open.program, root.join("prism").join("prismlauncher.exe"));
-        assert_eq!(open.args, vec![OsString::from("--dir"), data.clone()]);
-        let play = launch(root, "Pack-1_a").unwrap();
-        assert_eq!(play.args, vec![OsString::from("--dir"), data, "--launch".into(), "Pack-1_a".into()]);
-        assert!(launch(root, "--import").is_err());
-        assert!(launch(root, "").is_err());
-        assert!(launch(root, "a/b").is_err());
-        assert!(launch(root, "..").is_err() && launch(root, "a..b").is_err());
-    }
-
     // Reads GitHub's public API: run on purpose with `cargo test -- --ignored`.
     #[test]
     #[ignore]
     fn reads_the_real_releases() {
-        let release = latest(&Http, Arch::X64).unwrap();
+        let release = pinned(&Http, PINNED_VERSION, Arch::X64).unwrap();
         assert!(release.size > 1_000_000);
-        assert_eq!(pinned(&Http, PINNED_VERSION, Arch::X64).unwrap().version, PINNED_VERSION);
+        assert_eq!(release.version, PINNED_VERSION);
     }
 }
