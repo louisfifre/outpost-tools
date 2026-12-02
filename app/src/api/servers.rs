@@ -741,7 +741,7 @@ mod tests {
         assert!(write_settings(&dir, &s).is_err());
         fs::write(props_file(&dir), "#Minecraft server properties\nlevel-name=world\nview-distance=10\nmotd=A Minecraft Server\n").unwrap();
         let before = read_settings(&dir).unwrap();
-        assert_eq!((before.view_distance, before.port, before.whitelist), (10, 25565, false));
+        assert_eq!((before.view_distance, before.port, before.whitelist), (10, DEFAULT_PORT, false));
         write_settings(&dir, &s).unwrap();
         assert_eq!(read_settings(&dir), Some(s.clone()));
         // The keys we do not know stay.
