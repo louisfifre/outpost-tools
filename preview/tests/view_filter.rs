@@ -1,5 +1,3 @@
-//! The settings panel's "This view only" filter: which settings are listed for each view, with the filter on
-//! and off, and that the panel follows a change of view.
 
 use mere_math::Vec2;
 use mere_ui::{Id, Theme, Ui};
@@ -16,7 +14,6 @@ const GROUP_CAVES: usize = 3;
 const GROUP_OTHER: usize = 4;
 
 fn listed(only: bool, view: usize) -> Vec<usize> {
-    // As a set: the panel lists Tectonic (37) last of its group, so the order is not the index order.
     let mut all: Vec<usize> = visible(only, view).into_iter().flatten().collect();
     all.sort_unstable();
     all
@@ -30,7 +27,6 @@ fn groups_listed(only: bool, view: usize) -> Vec<usize> {
     g
 }
 
-/// The shell at 1400 x 940 with the filter as given and the view pressed; the rows that were built.
 fn built(only: bool, view: usize) -> (Vec<usize>, usize, ShellIds) {
     let mut state = PreviewState::for_world(None);
     state.view = view;
@@ -49,7 +45,6 @@ fn filter_off_lists_every_setting_for_every_view() {
 }
 #[test]
 fn filter_on_lists_the_groups_of_the_view() {
-    // The page's `opensFor` (preview.html 880-881), with the ores group left out: it is not built here.
     let expect: [(usize, &[usize]); 7] = [
         (0, &[GROUP_RELIEF, GROUP_CONTINENTS]),
         (1, &[GROUP_RELIEF]),
@@ -114,7 +109,6 @@ fn the_filter_has_its_own_help_that_opens_over_it() {
     let (_, ui, ids) = picture_with(Theme::dark(), Vec2::new(1400.0, 940.0), None, state);
     let (row, panel) = (ui.rect(ids.view_only).expect("filter row"), ui.rect(ids.help).expect("help panel"));
     assert!((panel.y - row.y).abs() < 0.01, "the panel starts at the filter's row");
-    // It takes no room: the list starts right under the filter's row, as with no help open.
     let list = ui.rect(ids.settings_scroll).expect("list");
     let (_, closed, closed_ids) = picture_with(Theme::dark(), Vec2::new(1400.0, 940.0), None, PreviewState::for_world(None));
     assert_eq!(Some(list), closed.rect(closed_ids.settings_scroll), "the list did not move");
@@ -123,9 +117,6 @@ fn the_filter_has_its_own_help_that_opens_over_it() {
 
 #[test]
 fn the_filter_toggle_lines_up_with_the_fields_with_and_without_a_scrollbar() {
-    // The Temperature map's list is short (no bar, the rows reach the panel's edge); the Relief map's is long (the
-    // bar's gutter on the right of the rows). The filter's row ends at the panel's edge and keeps the same gutter
-    // inside it, so its toggle ends where the fields do.
     for (view, bar) in [(View::Temperature.index(), false), (View::Height.index(), true)] {
         let mut s = Session::new(view, true);
         s.frame();
@@ -137,7 +128,6 @@ fn the_filter_toggle_lines_up_with_the_fields_with_and_without_a_scrollbar() {
     }
 }
 
-/// One shell on one state, built again after each change as the window does.
 struct Session {
     ui: Ui,
     state: PreviewState,

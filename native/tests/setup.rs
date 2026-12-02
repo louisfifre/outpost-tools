@@ -1,5 +1,3 @@
-//! The first start's Java step (boards E1 and E2) over the fake api: nothing is downloaded, nothing is started.
-
 mod common;
 
 use std::sync::Arc;
@@ -17,12 +15,10 @@ use preview::Home;
 
 const MB: u64 = 1024 * 1024;
 
-/// The whole app (the top bar is the board's) with the set-up shown over Home, at `w` x `h`.
 fn setup_rig(api: Arc<FakeApi>, w: u32, h: u32) -> Rig {
     let theme = Theme::dark();
     let mut home = home_over(api.clone());
     home.poll(0.0, true);
-    // With no Java the app opens on the set-up by itself; a fake that says nothing of it is put there by hand.
     if home.page() != Some(&Page::Setup) {
         home.open(Page::Setup);
     }
@@ -43,7 +39,6 @@ fn api_with_java(size_mb: u64) -> Arc<FakeApi> {
     api
 }
 
-/// E1: Java is missing: the sentence, the download with its size, where it comes from, and Later.
 #[test]
 fn e1_java_missing() {
     let mut rig = setup_rig(api_with_java(51), 1400, 940);
@@ -56,23 +51,19 @@ fn e1_java_missing() {
     rig.write("setup_e1_1400.png");
 }
 
-/// E1: the Download button asks the api to download, and the page shows the bar at once (E2).
 #[test]
 fn e1_download_asks_the_api() {
     let mut rig = setup_rig(api_with_java(51), 1400, 940);
     let at = rig.texts().into_iter().find(|t| t.1.starts_with("Download Java 25")).unwrap().0;
-    // From the POST on, the api answers that it runs.
     java_downloading(&rig.api, 0, 51 * MB);
     rig.click_at(Vec2::new(at.x + 4.0, at.y + 4.0));
     assert_eq!(rig.api.count("POST", "/api/java/download"), 1);
     assert!(rig.says("Downloading Java 25."));
-    // The bar follows the api.
     java_downloading(&rig.api, 20 * MB, 51 * MB);
     rig.wait(1.0);
     assert!(rig.says("20 of 51 MB"), "{:?}", rig.texts().iter().map(|t| t.1.as_str()).collect::<Vec<_>>());
 }
 
-/// E1: Later leaves the set-up and downloads nothing.
 #[test]
 fn e1_later_leaves() {
     let mut rig = setup_rig(api_with_java(51), 1400, 940);
@@ -82,7 +73,6 @@ fn e1_later_leaves() {
     assert_eq!(rig.api.count("POST", "/api/java/download"), 0);
 }
 
-/// E2: while it downloads: the sentence, the bar with its figures, and Stop alone, which asks the api to stop.
 #[test]
 fn e2_java_downloading() {
     let api = api_with_java(195);
@@ -99,7 +89,6 @@ fn e2_java_downloading() {
     assert_eq!(rig.api.count("POST", "/api/java/stop"), 1);
 }
 
-/// A Java already on the PC moves the set-up on to its next step, and the page asks about Java no more.
 #[test]
 fn a_found_java_moves_the_set_up_on_to_prism() {
     let api = Arc::new(fixture());
@@ -113,7 +102,6 @@ fn a_found_java_moves_the_set_up_on_to_prism() {
     assert_eq!(rig.api.count("GET", "/api/java"), asked);
 }
 
-/// Adoptium out of reach: the reason is said, and the download stays on offer without a size.
 #[test]
 fn an_unreachable_adoptium_is_said() {
     let api = Arc::new(fixture());
@@ -122,13 +110,10 @@ fn an_unreachable_adoptium_is_said() {
     assert!(rig.says("Adoptium could not be reached: offline") && rig.says("Download Java 25"));
 }
 
-/// The words the top bar shows.
 fn bar_words(rig: &Rig) -> Vec<String> {
     rig.texts().into_iter().filter(|(at, _, _)| at.y < 40.0).map(|t| t.1).collect()
 }
 
-/// The app opens on the set-up when no Java 25 is on the PC, and on Home when there is one; the answer is asked of the
-/// files alone, never the network (`/api/java/found`, not `/api/java`).
 #[test]
 fn the_app_opens_on_the_set_up_when_java_is_missing_and_on_home_otherwise() {
     let api = Arc::new(fixture());
@@ -146,7 +131,6 @@ fn the_app_opens_on_the_set_up_when_java_is_missing_and_on_home_otherwise() {
     assert!(rig.says("Exploration"));
 }
 
-/// An answer the app cannot read leaves Home, and the set-up opens once only: Later leaves it for good.
 #[test]
 fn an_unknown_answer_leaves_home_and_later_is_not_asked_again() {
     let rig = Rig::with_api(Arc::new(fixture()), 1400, 940, true, true);
@@ -162,7 +146,6 @@ fn an_unknown_answer_leaves_home_and_later_is_not_asked_again() {
     assert_eq!(rig.api.count("GET", "/api/java/found"), 1);
 }
 
-/// E1 and E2: while the set-up shows, the bar holds the brand and the window's buttons only: no tools, no account.
 #[test]
 fn the_bar_has_no_tools_and_no_account_while_the_set_up_shows() {
     let api = Arc::new(fixture());
@@ -177,7 +160,6 @@ fn the_bar_has_no_tools_and_no_account_while_the_set_up_shows() {
     }
     rig.hover_at(Vec2::new(5.0, 930.0));
     rig.write("setup_e1_bare_bar_1400.png");
-    // Leaving the set-up brings them back.
     let at = rig.texts().into_iter().find(|t| t.1 == "Later").unwrap().0;
     rig.click_at(Vec2::new(at.x + 4.0, at.y + 4.0));
     let words = bar_words(&rig);
@@ -186,7 +168,6 @@ fn the_bar_has_no_tools_and_no_account_while_the_set_up_shows() {
     }
 }
 
-/// Java found, as the api answers it once it is there.
 fn api_with_java_found() -> Arc<FakeApi> {
     let api = Arc::new(fixture());
     api.set_get("/api/java", serde_json::json!({"state": "found", "version": "25.0.5"}));
@@ -194,26 +175,21 @@ fn api_with_java_found() -> Arc<FakeApi> {
     api
 }
 
-/// The set-up over a Java that is there: it takes a few polls to ask Java, then Prism, so the clock is moved on.
 fn later_step_rig(api: Arc<FakeApi>) -> Rig {
     let mut rig = setup_rig(api, 1400, 940);
     rig.wait(3.0);
     rig
 }
 
-/// Whether the page says a sentence, whichever way it wraps it over lines.
 fn tells(rig: &Rig, sentence: &str) -> bool {
     rig.texts().iter().map(|t| t.1.as_str()).collect::<Vec<_>>().join(" ").contains(sentence)
 }
 
-/// Presses the action whose words are `words`.
 fn press(rig: &mut Rig, words: &str) {
     let at = rig.texts().into_iter().find(|t| t.1 == words).unwrap_or_else(|| panic!("{words:?} is not shown")).0;
     rig.click_at(Vec2::new(at.x + 4.0, at.y + 4.0));
 }
 
-/// The Prism step: its sentence, its download with the size and where it comes from; pressing it asks the api, and the
-/// bar follows the api.
 #[test]
 fn the_prism_step_offers_its_download_and_shows_how_far_it_is() {
     let api = api_with_java_found();
@@ -234,7 +210,6 @@ fn the_prism_step_offers_its_download_and_shows_how_far_it_is() {
     assert_eq!(rig.api.count("POST", "/api/prism/stop"), 1);
 }
 
-/// A Prism that cannot be sized says why and still offers its download.
 #[test]
 fn an_unreachable_github_is_said_and_the_prism_download_stays_on_offer() {
     let api = api_with_java_found();
@@ -243,7 +218,6 @@ fn an_unreachable_github_is_said_and_the_prism_download_stays_on_offer() {
     assert!(rig.says("GitHub could not be reached") && rig.says("Download Prism"));
 }
 
-/// Later on the Prism step closes the set-up, as on the Java step.
 #[test]
 fn later_on_the_prism_step_leaves() {
     let api = api_with_java_found();
@@ -254,8 +228,6 @@ fn later_on_the_prism_step_leaves() {
     assert_eq!(rig.api.count("POST", "/api/prism/download"), 0);
 }
 
-/// The sign-in: its sentence and button; the button opens Prism's window and the page waits; Prism seen and then gone
-/// with no account brings the sentence back; an account closes the set-up onto Home.
 #[test]
 fn the_sign_in_step_waits_for_prisms_window_and_ends_with_an_account() {
     let api = api_with_java_found();
@@ -268,18 +240,15 @@ fn the_sign_in_step_waits_for_prisms_window_and_ends_with_an_account() {
     assert_eq!(rig.api.count("POST", "/api/prism/sign-in"), 1);
     assert!(tells(&rig, text::SIGN_IN_WAITING) && !tells(&rig, text::SIGN_IN_NEEDED) && !rig.says(text::SIGN_IN));
 
-    // Prism is not seen yet: waiting goes on. Then it is seen, and still waited for.
     rig.wait(2.0);
     assert!(tells(&rig, text::SIGN_IN_WAITING));
     prism_present(&rig.api, 0, true);
     rig.wait(2.0);
     assert!(tells(&rig, text::SIGN_IN_WAITING));
-    // Its window is closed with no account: back to the sentence and the button.
     prism_present(&rig.api, 0, false);
     rig.wait(2.0);
     assert!(tells(&rig, text::SIGN_IN_NEEDED) && rig.says(text::SIGN_IN) && !tells(&rig, text::SIGN_IN_WAITING));
 
-    // Again, and this time the account comes.
     press(&mut rig, text::SIGN_IN);
     assert_eq!(rig.api.count("POST", "/api/prism/sign-in"), 2);
     prism_present(&rig.api, 0, true);
@@ -291,7 +260,6 @@ fn the_sign_in_step_waits_for_prisms_window_and_ends_with_an_account() {
     assert!(rig.api.count("GET", "/api/accounts") > asked, "the bar asks the accounts again");
 }
 
-/// Prism's window that the api could not open says so, and the button stays.
 #[test]
 fn a_sign_in_the_api_refused_is_said() {
     let api = api_with_java_found();
@@ -302,8 +270,6 @@ fn a_sign_in_the_api_refused_is_said() {
     assert!(tells(&rig, text::SIGN_IN_NEEDED) && rig.says(text::FAILED) && rig.says(text::SIGN_IN) && !tells(&rig, text::SIGN_IN_WAITING));
 }
 
-/// The app opens on the set-up when Prism is missing or has no account, and on Home when it has one; the answer is
-/// asked of the files alone (`/api/prism/found`).
 #[test]
 fn the_app_opens_on_the_set_up_for_a_missing_prism_or_an_empty_one_and_on_home_otherwise() {
     let api = api_with_java_found();
@@ -321,7 +287,6 @@ fn the_app_opens_on_the_set_up_for_a_missing_prism_or_an_empty_one_and_on_home_o
     assert_eq!(rig.home().page(), Some(&Page::Setup));
     assert!(tells(&rig, text::SIGN_IN_NEEDED));
 
-    // The fake's defaults: Java, Prism and one account.
     let api = Arc::new(fixture());
     java_present(&api);
     let rig = Rig::with_api(api, 1400, 940, true, true);
@@ -329,7 +294,6 @@ fn the_app_opens_on_the_set_up_for_a_missing_prism_or_an_empty_one_and_on_home_o
     assert!(rig.says("Exploration"));
 }
 
-/// Java and Prism both missing open the set-up once, and Later leaves it for good.
 #[test]
 fn two_answers_that_need_the_set_up_open_it_once() {
     let api = api_with_java(51);

@@ -1,24 +1,4 @@
-// A profile from a profile file, a `.mrpack` (specs/play-a-profile.md, From a file and Rules). Prism's own import
-// always shows its window, so Outpost Tools writes the instance itself: the instance writer (`instance.rs`) makes
-// `instance.cfg` and `mmc-pack.json` from the file's `dependencies`, the mods download from the `files` addresses
-// with their hashes checked, and the overrides folders are copied into the game folder.
-//
-// Entry points: `read_info` (name, version and mods, installs nothing: the confirmation screen), `install` (a new
-// profile) and `update` (a newer version of the same pack over an instance made by `install`). Nothing here starts
-// Prism, Java or the game, and Prism must not be running while an instance is written. Downloads go through
-// `instance::Fetch`, so tests fake them.
-//
-// What the pack owns is recorded in `outpost-pack.json`, in the instance folder (not the game folder), with the
-// sha1 of each file as written. An update compares the disk with that record: a file still as the pack wrote it is
-// replaced or removed; a file the user changed, and every file the pack does not know (added mods, worlds), stays.
-//
-// An update stages every download and every override before it touches the game folder, then renames the staged files
-// in and removes the ones the new version drops. A failure while staging leaves the instance exactly as it was. A
-// failure while replacing (a file locked by a running game, a full disk) leaves the files already replaced in place:
-// the record is then rewritten to list the pack's files as they are on disk now, under the old version number, so
-// running the update again finishes the work and never takes a half-replaced file for the user's.
-//
-// Format: https://support.modrinth.com/en/articles/8802351-modrinth-modpack-format-mrpack (read 2026-11-25).
+// https://support.modrinth.com/en/articles/8802351-modrinth-modpack-format-mrpack
 
 use std::{
     collections::BTreeMap,
@@ -37,32 +17,21 @@ use super::instance::{Fetch, InstanceError, NewInstance, WrittenInstance, write_
 const INDEX: &str = "modrinth.index.json";
 const MANIFEST: &str = "outpost-pack.json";
 const STAGING: &str = "outpost-staging";
-// Where the format lets a file come from (Modrinth's own list for packs it hosts).
 const HOSTS: &[&str] = &["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"];
 const MAX_ENTRY: u64 = 2 << 30;
-// All the overrides together, as unpacked: a settings pack is far below it, and a zip bomb is far above.
 #[cfg(not(test))]
 const MAX_OVERRIDES: u64 = 1 << 30;
-// Small in tests, so the one that checks the cap does not write a gigabyte.
 #[cfg(test)]
 const MAX_OVERRIDES: u64 = 1 << 20;
 
-/// Why a profile file could not be read, installed or updated, each one a thing the page can say in a sentence.
 #[derive(Debug)]
 pub enum MrpackError {
-    /// Not a zip, no `modrinth.index.json`, or an index that is not the format's.
     Unreadable(String),
-    /// The pack needs a loader Outpost Tools' profiles do not run (Forge, NeoForge, Quilt).
     Unsupported(String),
-    /// A path in the file would land outside the game folder.
     UnsafePath(String),
-    /// A download address is not https or not on the format's list of hosts.
     BadHost(String),
-    /// Every address of a mod failed: the mod and what went wrong.
     Download(String, String),
-    /// A download arrived but is not the file the pack names.
     HashMismatch(String),
-    /// The instance has no pack record: it was not made from a profile file.
     NotManaged(String),
     Instance(InstanceError),
     Io(io::Error),
@@ -104,36 +73,26 @@ impl From<zip::result::ZipError> for MrpackError {
     }
 }
 
-/// One mod of a pack, as the confirmation screen lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackMod {
-    /// Where it goes in the game folder, `mods/sodium.jar`.
     pub path: String,
-    /// The file's name: the pack's index carries no other name.
     pub file_name: String,
-    /// The pack marks it optional on the client. It is installed all the same (to validate).
     pub optional: bool,
     pub size: Option<u64>,
 }
 
-/// What a profile file says about itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackInfo {
     pub name: String,
     pub version: String,
     pub summary: Option<String>,
     pub game_version: String,
-    /// The Fabric loader's version; None is the plain game.
     pub fabric_loader: Option<String>,
-    /// The files that go in the profile, by path. Those the pack marks unsupported on the client are not here.
     pub mods: Vec<PackMod>,
-    /// How many files the pack keeps for servers only.
     pub server_only: usize,
-    /// How many settings and other files the overrides folders carry.
     pub override_files: usize,
 }
 
-/// How far a download has come: files finished out of files to fetch, and the one starting.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Progress {
     pub done: usize,
@@ -141,16 +100,12 @@ pub struct Progress {
     pub file: String,
 }
 
-/// What an update did, by game-folder path.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UpdateReport {
     pub written: Vec<String>,
     pub removed: Vec<String>,
-    /// Files the pack wanted to change that the user had changed: left as the user has them.
     pub kept: Vec<String>,
 }
-
-// ---------- the index ----------
 
 #[derive(Deserialize)]
 struct RawIndex {
@@ -197,8 +152,6 @@ struct Pack {
     files: Vec<PackFile>,
 }
 
-/// A path as the format wants it: relative, `/`-separated, nothing that climbs out, names a drive, or that Windows
-/// would read as a device (con, nul, com1 ...) or write under another name (a trailing dot or space).
 fn safe_path(path: &str) -> Result<String, MrpackError> {
     let bad = || MrpackError::UnsafePath(path.to_string());
     if path.is_empty() || path.contains(['\\', ':', '<', '>', '"', '|', '?', '*']) || path.starts_with('/') {
@@ -233,7 +186,6 @@ fn read_entry<R: Read + Seek>(archive: &mut ZipArchive<R>, index: usize) -> Resu
         return Err(MrpackError::Unreadable(format!("{} is too large", entry.name())));
     }
     let mut bytes = Vec::new();
-    // The declared size can lie: the read itself is capped.
     (&mut entry).take(MAX_ENTRY + 1).read_to_end(&mut bytes).map_err(|e| MrpackError::Unreadable(e.to_string()))?;
     if bytes.len() as u64 > MAX_ENTRY {
         return Err(MrpackError::Unreadable(format!("{} is too large", entry.name())));
@@ -241,8 +193,7 @@ fn read_entry<R: Read + Seek>(archive: &mut ZipArchive<R>, index: usize) -> Resu
     Ok(bytes)
 }
 
-/// The override files the client gets, by game-folder path to the zip entry's index: `overrides/` first, then
-/// `client-overrides/` on top. `server-overrides/` is not for the client.
+// overrides/ first, then client-overrides/ on top; server-overrides/ is not for the client.
 fn override_entries<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<BTreeMap<String, usize>, MrpackError> {
     let mut common = BTreeMap::new();
     let mut client = BTreeMap::new();
@@ -288,7 +239,6 @@ fn read_pack<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<Pack, Mrpack
     }
     let game_version = raw.dependencies.get("minecraft").ok_or_else(|| unreadable("it names no game version".into()))?.clone();
     let fabric_loader = raw.dependencies.get("fabric-loader").cloned();
-    // These end up in files and in Prism's JSON.
     for v in std::iter::once(&game_version).chain(fabric_loader.iter()) {
         if v.is_empty() || !v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+')) {
             return Err(unreadable(format!("{v:?} is not a version")));
@@ -322,17 +272,13 @@ fn read_pack<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<Pack, Mrpack
     Ok(Pack { info, files })
 }
 
-/// Reads a profile file's name, version and mods, and installs nothing.
 pub fn read_info(file: &Path) -> Result<PackInfo, MrpackError> {
     read_info_from(fs::File::open(file)?)
 }
 
-/// `read_info` over any reader: the bytes of a file already in memory, for instance.
 pub fn read_info_from<R: Read + Seek>(reader: R) -> Result<PackInfo, MrpackError> {
     Ok(read_pack(&mut ZipArchive::new(reader)?)?.info)
 }
-
-// ---------- what the pack owns ----------
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Owned {
@@ -369,7 +315,6 @@ fn sha1_of_file(path: &Path) -> io::Result<Option<String>> {
     Ok(Some(hex(&hasher.finalize())))
 }
 
-// Worlds are the user's: an update writes there only where nothing exists, and never removes.
 fn protected(path: &str) -> bool {
     path.starts_with("saves/")
 }
@@ -377,21 +322,16 @@ fn protected(path: &str) -> bool {
 #[derive(Debug, PartialEq, Eq)]
 enum Action {
     Write,
-    /// Already as the pack wants it.
     Same,
-    /// The user changed it and the pack wants to change it too: left alone, and reported.
     KeepUser,
-    /// The user removed it and the pack has not changed it: not brought back.
     StayRemoved,
 }
 
-// `disk` is the sha1 of what is in the game folder now, `old` what the pack wrote last time, `new` what it wants.
 fn decide(path: &str, disk: Option<&str>, old: Option<&str>, new: &str) -> Action {
     match disk {
         None if old == Some(new) => Action::StayRemoved,
         None => Action::Write,
         Some(d) if d == new => Action::Same,
-        // The pack did not change it: whatever the user made of it is theirs, and not worth a word.
         Some(_) if old == Some(new) => Action::Same,
         Some(_) if protected(path) => Action::KeepUser,
         Some(d) if Some(d) == old => Action::Write,
@@ -425,17 +365,12 @@ fn prune_empty(game_dir: &Path, mut dir: &Path) {
     }
 }
 
-/// What `apply` did. `failed` is set when the replacing stopped midway: `owned` is then what the pack meant to own,
-/// and the game folder holds some of it.
 struct Applied {
     owned: Vec<Owned>,
     report: UpdateReport,
     failed: Option<MrpackError>,
 }
 
-// Brings the game folder to what the pack says, given what the pack wrote last time. Every download and override is
-// staged first and checked; only then are files renamed in and dropped ones removed. An Err means nothing was
-// touched; `Applied::failed` means the replacing started and stopped.
 fn apply<R: Read + Seek>(
     dir: &Path,
     game_dir: &Path,
@@ -450,7 +385,6 @@ fn apply<R: Read + Seek>(
     let mut report = UpdateReport::default();
     let mut owned: BTreeMap<String, String> = BTreeMap::new();
 
-    // What to fetch: the pack's files, but for those an override replaces anyway.
     let mut to_fetch = Vec::new();
     for f in pack.files.iter().filter(|f| !overrides.contains_key(&f.path)) {
         owned.insert(f.path.clone(), f.sha1.clone());
@@ -465,7 +399,6 @@ fn apply<R: Read + Seek>(
     let staging = dir.join(STAGING);
     let _ = fs::remove_dir_all(&staging);
     fs::create_dir_all(&staging)?;
-    // Everything the new version brings goes into the staging folder, downloads and overrides alike.
     let staged = (|| -> Result<Vec<(String, PathBuf)>, MrpackError> {
         let mut staged = Vec::new();
         for (n, f) in to_fetch.iter().enumerate() {
@@ -506,7 +439,6 @@ fn apply<R: Read + Seek>(
         }
     };
 
-    // The pack's own files that the new version drops: removed when still as it wrote them.
     let mut to_remove = Vec::new();
     for (path, recorded) in &old {
         if owned.contains_key(*path) || protected(path) {
@@ -523,7 +455,6 @@ fn apply<R: Read + Seek>(
         }
     }
 
-    // The replacing: only renames and removals now.
     let replaced = (|| -> Result<(), MrpackError> {
         for (path, part) in &staged {
             let file = game_dir.join(path);
@@ -548,8 +479,6 @@ fn apply<R: Read + Seek>(
     Ok(Applied { owned, report, failed: replaced.err() })
 }
 
-// The pack's files as they are on disk now: each recorded path whose content is one of the hashes the pack wrote
-// (the old version's or the new one's). Anything else on disk is the user's, and is not listed.
 fn owned_on_disk(game_dir: &Path, records: &[Owned]) -> Vec<Owned> {
     let mut found = BTreeMap::new();
     for record in records {
@@ -576,7 +505,6 @@ fn write_manifest(dir: &Path, info: &PackInfo, files: Vec<Owned>) -> Result<(), 
     )
 }
 
-// Written beside and renamed in, so a crash leaves the whole old record or the whole new one.
 fn save_manifest(dir: &Path, manifest: &Manifest) -> Result<(), MrpackError> {
     let text = serde_json::to_string_pretty(manifest).expect("a manifest always serializes");
     let part = dir.join(format!("{MANIFEST}.tmp"));
@@ -588,9 +516,6 @@ fn save_manifest(dir: &Path, manifest: &Manifest) -> Result<(), MrpackError> {
     Ok(())
 }
 
-/// Makes a new profile from a profile file: the instance's files, the mods downloaded and checked, the overrides
-/// copied. `instances` is Prism's `instances` folder; the profile is named as the pack is, with `-2` after its
-/// folder when taken. A failure removes the folder it made. `progress` hears each mod as it starts.
 pub fn install(instances: &Path, file: &Path, fetch: &dyn Fetch, progress: &mut dyn FnMut(&Progress)) -> Result<WrittenInstance, MrpackError> {
     let mut archive = ZipArchive::new(fs::File::open(file)?)?;
     let pack = read_pack(&mut archive)?;
@@ -601,16 +526,12 @@ pub fn install(instances: &Path, file: &Path, fetch: &dyn Fetch, progress: &mut 
         None => write_manifest(&written.dir, info, applied.owned),
     });
     if let Err(e) = done {
-        // The folder was made a moment ago by us: nothing of the user's is in it.
         let _ = fs::remove_dir_all(&written.dir);
         return Err(e);
     }
     Ok(written)
 }
 
-/// Updates the profile `id` (a folder of `instances` made by `install`) to the version in `file`. The pack's files
-/// are replaced or removed where still as the pack wrote them; worlds, added mods and settings the user changed stay
-/// (listed in `kept` when the pack wanted to change them). The profile's name and memory are not touched.
 pub fn update(instances: &Path, id: &str, file: &Path, fetch: &dyn Fetch, progress: &mut dyn FnMut(&Progress)) -> Result<UpdateReport, MrpackError> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err(MrpackError::NotManaged(id.to_string()));
@@ -636,7 +557,6 @@ pub fn update(instances: &Path, id: &str, file: &Path, fetch: &dyn Fetch, progre
         })(),
     };
     if let Err(e) = finished {
-        // Files may have changed: the record says what the pack owns on disk now, under the old version.
         let both: Vec<Owned> = manifest.files.iter().chain(applied.owned.iter()).cloned().collect();
         let files = owned_on_disk(&game_dir, &both);
         let _ = save_manifest(&dir, &Manifest { files, ..manifest });
@@ -670,7 +590,6 @@ mod tests {
         format!("https://cdn.modrinth.com/data/x/{name}")
     }
 
-    // One mod of a test pack: its path, its bytes, its env.
     struct M(&'static str, &'static [u8], Option<(&'static str, &'static str)>);
 
     fn build(dir: &Path, file: &str, version: &str, deps: &str, mods: &[M], overrides: &[(&str, &str)]) -> (PathBuf, Fake) {
@@ -756,7 +675,6 @@ mod tests {
         assert!(!w.dir.join(STAGING).exists());
         assert!(w.dir.join("instance.cfg").is_file());
         assert_eq!(seen.last(), Some(&(2, 2)));
-        // Never an EULA: nothing of the kind is made.
         assert!(!w.dir.join("eula.txt").exists() && !w.game_dir.join("eula.txt").exists());
         let _ = fs::remove_dir_all(dir);
     }
@@ -818,14 +736,11 @@ mod tests {
         let instances = dir.join("instances");
         let w = install(&instances, &v1, &net1, &mut quiet()).unwrap();
         let game = &w.game_dir;
-        // The user: changed options, added a mod, has a world, and changed a pack mod.
         fs::write(game.join("options.txt"), "fov:110\n").unwrap();
         fs::create_dir_all(game.join("saves/World")).unwrap();
         fs::write(game.join("saves/World/level.dat"), "world").unwrap();
         fs::write(game.join("mods/my-own.jar"), "mine").unwrap();
         fs::write(game.join("mods/lithium-1.jar"), "hacked").unwrap();
-        // Version 2 on the next game version: sodium and its config change, lithium is replaced, options.txt is
-        // new, client.txt is dropped, and the pack ships a world.
         let (v2, net2) = build(
             &dir,
             "v2.mrpack",
@@ -839,7 +754,6 @@ mod tests {
         assert!(!game.join("mods/sodium-1.jar").exists());
         assert_eq!(fs::read_to_string(game.join("config/sodium.json")).unwrap(), "{\"a\":2}");
         assert!(!game.join("config/client.txt").exists());
-        // Kept: the user's options, world, added mod. The changed pack mod is not deleted either.
         assert_eq!(fs::read_to_string(game.join("options.txt")).unwrap(), "fov:110\n");
         assert_eq!(fs::read_to_string(game.join("saves/World/level.dat")).unwrap(), "world");
         assert_eq!(fs::read(game.join("mods/my-own.jar")).unwrap(), b"mine");
@@ -847,10 +761,8 @@ mod tests {
         assert!(game.join("mods/lithium-2.jar").is_file());
         assert!(report.kept.contains(&"options.txt".to_string()) && report.kept.contains(&"mods/lithium-1.jar".to_string()));
         assert!(report.removed.contains(&"mods/sodium-1.jar".to_string()));
-        // The game and loader changed: Prism's component file follows.
         let pack: serde_json::Value = serde_json::from_slice(&fs::read(w.dir.join("mmc-pack.json")).unwrap()).unwrap();
         assert_eq!((pack["components"][0]["version"].as_str(), pack["components"][2]["version"].as_str()), (Some("26.4"), Some("0.21.0")));
-        // Name and memory stay the instance's own.
         assert!(fs::read_to_string(w.dir.join("instance.cfg")).unwrap().contains("Example Pack"));
         let _ = fs::remove_dir_all(dir);
     }
@@ -861,16 +773,13 @@ mod tests {
         let (v1, net1) = pack_v1(&dir);
         let instances = dir.join("instances");
         let w = install(&instances, &v1, &net1, &mut quiet()).unwrap();
-        // The same pack again with no network at all: nothing to fetch.
         let none = Fake(HashMap::new());
         let again = update(&instances, &w.id, &v1, &none, &mut quiet()).unwrap();
         assert!(again.written.is_empty() && again.removed.is_empty() && again.kept.is_empty());
-        // A new mod that cannot be fetched: the old files stay.
         let (v2, _) = build(&dir, "v2.mrpack", "2", DEPS, &[M("mods/sodium-2.jar", b"two", None)], &[]);
         assert!(update(&instances, &w.id, &v2, &none, &mut quiet()).is_err());
         assert!(w.game_dir.join("mods/sodium-1.jar").is_file());
         assert!(!w.dir.join(STAGING).exists());
-        // A mod the user removed is not brought back by a pack that has not changed it.
         fs::remove_file(w.game_dir.join("mods/sodium-1.jar")).unwrap();
         let back = update(&instances, &w.id, &v1, &none, &mut quiet()).unwrap();
         assert!(back.written.is_empty() && !w.game_dir.join("mods/sodium-1.jar").exists());
@@ -885,7 +794,6 @@ mod tests {
         let w = install(&instances, &v1, &net1, &mut quiet()).unwrap();
         fs::write(w.game_dir.join("options.txt"), "fov:110\n").unwrap();
         fs::write(w.game_dir.join("mods/lithium-1.jar"), "hacked").unwrap();
-        // Version 2 changes only sodium's config.
         let (v2, net2) = build(
             &dir,
             "v2.mrpack",
@@ -908,7 +816,6 @@ mod tests {
         let (v1, net1) = pack_v1(&dir);
         let instances = dir.join("instances");
         let w = install(&instances, &v1, &net1, &mut quiet()).unwrap();
-        // A file where a folder must be made: the second new file fails after the first was put in place.
         fs::write(w.game_dir.join("m"), "in the way").unwrap();
         let (v2, net2) = build(
             &dir,
@@ -920,7 +827,6 @@ mod tests {
         );
         assert!(update(&instances, &w.id, &v2, &net2, &mut quiet()).is_err());
         assert_eq!(fs::read_to_string(w.game_dir.join("a.txt")).unwrap(), "new a");
-        // The old version number stays, so the update can run again; the record lists what is on disk.
         let manifest: Manifest = serde_json::from_slice(&fs::read(w.dir.join(MANIFEST)).unwrap()).unwrap();
         assert_eq!(manifest.version_id, "1.0.0");
         let record: BTreeMap<_, _> = manifest.files.iter().map(|o| (o.path.as_str(), o.sha1.as_str())).collect();
@@ -928,7 +834,6 @@ mod tests {
         assert_eq!(record["mods/sodium-1.jar"], sha1_hex(b"sodium one"));
         assert!(!record.contains_key("m/b.txt"));
         assert!(!w.dir.join(STAGING).exists() && !w.dir.join(format!("{MANIFEST}.tmp")).exists());
-        // With the obstacle gone, the same update finishes the job and reports nothing as kept.
         fs::remove_file(w.game_dir.join("m")).unwrap();
         let report = update(&instances, &w.id, &v2, &net2, &mut quiet()).unwrap();
         assert!(report.kept.is_empty(), "{:?}", report.kept);
@@ -954,7 +859,6 @@ mod tests {
         let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         zip.start_file(INDEX, opts).unwrap();
         zip.write_all(format!(r#"{{"formatVersion":1,"game":"minecraft","versionId":"1","name":"Big","files":[],"dependencies":{DEPS}}}"#).as_bytes()).unwrap();
-        // Zeros compress to almost nothing: more than the cap declared, a few kilobytes on disk.
         let zeros = vec![0u8; 1 << 19];
         for n in 0..3 {
             zip.start_file(format!("overrides/big{n}.bin"), opts).unwrap();
@@ -985,7 +889,6 @@ mod tests {
         assert_eq!(decide("a", Some("u"), Some("o"), "n"), Action::KeepUser);
         assert_eq!(decide("a", Some("u"), None, "n"), Action::KeepUser);
         assert_eq!(decide("saves/w/level.dat", Some("o"), Some("o"), "n"), Action::KeepUser);
-        // The user changed it and the pack did not: nothing to do, nothing to report.
         assert_eq!(decide("a", Some("u"), Some("n"), "n"), Action::Same);
         assert_eq!(decide("saves/w/level.dat", Some("u"), Some("n"), "n"), Action::Same);
     }

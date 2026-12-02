@@ -1,6 +1,3 @@
-// The world preview: the sibling repository's own server, started on this pack with no window of its own, since
-// the launcher's window shows its page in a frame.
-
 use std::path::PathBuf;
 
 use super::{Api, Failure};
@@ -8,24 +5,16 @@ use crate::system;
 
 pub const PREVIEW_URL: &str = "http://localhost:25590/";
 
-/// The folders the native launcher gives the preview's engine: the ones `start_preview` gives serve.ps1.
 pub struct PreviewPaths {
-    /// The world-preview repository, whose mod the engine builds and gives the server.
     pub engine: PathBuf,
     pub pack: PathBuf,
-    /// In a prod copy, the checkout it was staged from: Apply writes its pack, not the snapshot's (see source_pack_of).
     pub source_pack: Option<PathBuf>,
     pub dir: PathBuf,
     pub out: PathBuf,
     pub exports: PathBuf,
-    /// The pack's test server (`$DevServerDir`): a place Apply can write to.
     pub dev_server: PathBuf,
 }
 
-/// A prod copy (<checkout>\prod\current, staged by the pack repository's launcher\deploy-prod.ps1) holds a snapshot of
-/// the pack that each deploy replaces: values applied to it would vanish at the next one. When `repo` is such a copy
-/// and the checkout it sits in holds a pack, that pack is where the maintainer's values belong. None otherwise, or
-/// when the copy was moved out of its checkout.
 pub fn source_pack_of(repo: &std::path::Path) -> Option<PathBuf> {
     if !repo.join(".prod-commit").is_file() {
         return None;
@@ -45,7 +34,6 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    /// <root>\checkout with a pack and a .git, and <root>\checkout\prod\current staged (or not) with a snapshot.
     fn layout(name: &str, staged: bool) -> (PathBuf, PathBuf) {
         let root = std::env::temp_dir().join(format!("source_pack_{name}_{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
@@ -71,7 +59,6 @@ mod tests {
 
     #[test]
     fn a_checkout_applies_to_its_own_pack() {
-        // The main checkout has no .prod-commit: the caller keeps repo\pack.
         let (root, current) = layout("plain", false);
         assert_eq!(source_pack_of(&current), None);
         assert_eq!(source_pack_of(&root.join("checkout")), None);
@@ -88,7 +75,6 @@ mod tests {
 }
 
 impl Api {
-    // Its own repository, the sibling folder ..\world-preview or WORLD_PREVIEW_DIR when set.
     pub(super) fn preview_serve(&self) -> PathBuf {
         let dir = std::env::var_os("WORLD_PREVIEW_DIR")
             .map(PathBuf::from)
@@ -96,10 +82,6 @@ impl Api {
         dir.join("scripts").join("serve.ps1")
     }
 
-    // Starts the preview's server on this pack, with no window of its own: the page holds it. Its server watches
-    // this process and stops with it. The glue mod is not in the pack: the preview's server takes its jar on top,
-    // so the section shows the pack's own ores. A preview from before -Exports keeps its exports in <Dir>\exports;
-    // one from before -ParentPid stops once its pings stop instead.
     pub(super) fn start_preview(&self) -> Result<(), Failure> {
         let mut live = self.live();
         if live.preview.as_mut().is_some_and(|p| p.try_wait().ok().flatten().is_none()) {
@@ -132,8 +114,6 @@ impl Api {
         Ok(())
     }
 
-    // Where the preview's parts are on this pack, as start_preview gives them to serve.ps1 (its own Out default is
-    // <Dir>\out). The engine is the repository serve.ps1 sits in. Err says why the pack's folders are not known.
     pub fn preview_paths(&self) -> Result<PreviewPaths, String> {
         let config = self.config().map_err(|failure| failure.why().to_string())?;
         Ok(PreviewPaths {
@@ -147,8 +127,6 @@ impl Api {
         })
     }
 
-    // The glue mod's jar, built as start_preview builds it (`$env:WORLD_PREVIEW_MODS = Build-GlueMod`): the path
-    // pwsh prints. Hidden, and it takes a moment the first time.
     pub fn glue_mod(&self) -> Result<PathBuf, String> {
         let script = format!(". '{}'; Build-GlueMod", self.repo.join("scripts").join("common.ps1").display());
         let out = system::hidden("pwsh").args(["-NoProfile", "-Command", &script]).output().map_err(|e| e.to_string())?;

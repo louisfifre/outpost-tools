@@ -1,9 +1,3 @@
-//! The first start's set-up (boards E1 and E2): three steps, Java, Prism, the sign-in. The set-up is not a page of
-//! Home, it stands before it, so it has no title line. It shows the step it is at and only that step's body. Java
-//! says that the game needs Java 25 and offers its download with the size (E1), then shows how far the download is,
-//! with Stop (E2); Prism does the same for its own copy; Sign in opens Prism's window and waits there until Prism
-//! holds an account, which closes the set-up.
-
 use mere_math::Vec2;
 use mere_layout::{Align, Dim, Edges, Margin, Side, Style};
 use mere_ui::tokens::{GAP, GAP_WIDE, INSET};
@@ -16,80 +10,51 @@ use crate::text;
 
 use super::Page;
 
-/// The page's width.
 pub const WIDTH: f32 = 560.0;
-/// Between the steps and what the step says, and between the steps themselves (24 on the kit's grid).
 const SPACE: f32 = 24.0;
-/// Where the steps start under the top bar (board E1); the shell already keeps `CONTENT_TOP` of it.
 const TOP: f32 = 48.0;
 const MB: u64 = 1024 * 1024;
-/// How often the state is asked while a download runs or the sign-in is waited for, and while nothing moves.
 const FAST: f64 = 0.5;
 const SLOW: f64 = 5.0;
 
-/// How far the api says the Java step is.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum Java {
-    /// Not answered yet: nothing is said under the steps.
     #[default]
     Unknown,
-    /// A Java 25 is on the PC, by its version.
     Found(String),
-    /// None is: with why the download cannot be offered with its size, when Adoptium did not answer.
     Missing { error: Option<String> },
-    /// A download is under way: the api's stage and its bytes.
     Downloading { stage: String, done: u64, total: u64 },
-    /// The last download failed, with the api's reason.
     Failed(String),
 }
 
-/// How far the api says the Prism step is: the same words as Java's.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum Prism {
-    /// Not answered yet: nothing is said under the steps.
     #[default]
     Unknown,
-    /// Prism is there.
     Found,
-    /// It is not: with why the download cannot be offered with its size, when GitHub did not answer.
     Missing { error: Option<String> },
-    /// A download is under way: the api's stage and its bytes.
     Downloading { stage: String, done: u64, total: u64 },
-    /// The last download failed, with the api's reason.
     Failed(String),
 }
 
-/// What the page keeps between frames.
 #[derive(Default)]
 pub struct State {
     pub java: Java,
-    /// What the Java download weighs, in bytes, once the api said (it stays while a download runs).
     pub size: Option<u64>,
     pub prism: Prism,
-    /// What the Prism download weighs, in bytes, once the api said.
     pub prism_size: Option<u64>,
-    /// How many accounts Prism holds, as the api last said.
     pub accounts: u64,
-    /// Prism's window was opened for the sign-in and the page waits for an account.
     waiting: bool,
-    /// A Prism process was seen running while the page waited: its window closing with no account ends the wait.
     seen: bool,
-    /// The api refused to open Prism's window.
     sign_failed: bool,
-    /// The poll's clock at the last call.
     now: f64,
-    /// When the state is asked again.
     next: f64,
-    /// A state request is asked and not answered.
     asked: bool,
-    /// The Java download was asked and the api has not answered: a state read meanwhile is stale.
     starting: bool,
-    /// The same for the Prism download.
     prism_starting: bool,
 }
 
 impl State {
-    /// The step the page is at: Java until it is there, then Prism, then the sign-in.
     pub fn step(&self) -> usize {
         if !matches!(self.java, Java::Found(_)) {
             0
@@ -105,7 +70,6 @@ fn mb(bytes: u64) -> u64 {
     (bytes + MB / 2) / MB
 }
 
-/// Asks the api for the state of the step the page is at when it is due, while the page is shown. True when it asked.
 pub(crate) fn poll(home: &mut LauncherHome, now: f64) -> bool {
     home.pages.setup.now = now;
     let s = &home.pages.setup;
@@ -122,13 +86,11 @@ pub(crate) fn poll(home: &mut LauncherHome, now: f64) -> bool {
     true
 }
 
-/// When the page next asks, on the poll's clock; None when it has nothing to ask.
 pub(crate) fn due(home: &LauncherHome) -> Option<f64> {
     let s = &home.pages.setup;
     (home.page() == Some(&Page::Setup) && !home.from_zip && !s.asked).then_some(s.next)
 }
 
-/// What the api answered to the page's requests.
 pub(crate) fn done(home: &mut LauncherHome, d: Done) {
     let mut close = false;
     let s = &mut home.pages.setup;
@@ -156,7 +118,6 @@ pub(crate) fn done(home: &mut LauncherHome, d: Done) {
                 Some("failed") => Java::Failed(failed(&d)),
                 _ => Java::Missing { error: said(&d) },
             };
-            // With Java there, the next step asks at once.
             s.next = s.now + if matches!(s.java, Java::Found(_)) { 0.0 } else if matches!(s.java, Java::Downloading { .. }) { FAST } else { SLOW };
         }
         Tag::JavaStart => {
@@ -166,7 +127,6 @@ pub(crate) fn done(home: &mut LauncherHome, d: Done) {
             }
             s.next = s.now;
         }
-        // The download ends at its next chunk: the state says when.
         Tag::JavaStop => s.next = s.now,
         Tag::Prism => {
             s.asked = false;
@@ -174,7 +134,6 @@ pub(crate) fn done(home: &mut LauncherHome, d: Done) {
                 return;
             }
             if d.status != 200 {
-                // A Prism that was there stays there: only the first look, or a download, turns on a failure.
                 if s.prism != Prism::Found {
                     s.prism = Prism::Missing { error: Some(failed(&d)) };
                 }
@@ -198,7 +157,6 @@ pub(crate) fn done(home: &mut LauncherHome, d: Done) {
                 if s.accounts > 0 {
                     close = true;
                 } else if s.waiting {
-                    // Prism's window was seen, and it is gone with no account: the sentence and the button come back.
                     if running {
                         s.seen = true;
                     } else if s.seen {
@@ -227,7 +185,6 @@ pub(crate) fn done(home: &mut LauncherHome, d: Done) {
         }
         _ => {}
     }
-    // An account is there: the set-up is done, and the bar asks for the player's name.
     if close && home.page() == Some(&Page::Setup) {
         home.back();
         home.send(Tag::Accounts, "GET", "/api/accounts", None);
@@ -235,7 +192,6 @@ pub(crate) fn done(home: &mut LauncherHome, d: Done) {
 }
 
 pub fn build(home: &mut LauncherHome, ui: &mut Ui) {
-    // Inside the zip nothing of the set-up can work (what it downloads would be lost): only the way out is said.
     if home.from_zip {
         ui.node("setup", Style { column: true, w: Dim::Pct(100.0), max_w: Dim::Px(WIDTH), margin: Margin { top: Side::Px(TOP - CONTENT_TOP), ..Margin::horizontal_auto() }, ..Style::default() }, |ui| {
             ui.paragraph(text::EXTRACT_FIRST, TextLook::body(Tone::Text));
@@ -258,7 +214,6 @@ pub fn build(home: &mut LauncherHome, ui: &mut Ui) {
     });
 }
 
-/// "1 JAVA  2 PRISM  3 SIGN IN": the step the guide is at in the text colour, the others muted.
 fn steps(ui: &mut Ui, at: usize) {
     ui.node("steps", Style { gap: Vec2::new(SPACE, 0.0), ..Style::default() }, |ui| {
         for (i, name) in text::SETUP_STEPS.iter().enumerate() {
@@ -268,7 +223,6 @@ fn steps(ui: &mut Ui, at: usize) {
     });
 }
 
-/// A word button set back by its own padding so that its word lines up with the text above it. True when pressed.
 fn flush(ui: &mut Ui, key: &str, words: &str, tip: Option<&str>) -> bool {
     let style = Style { margin: Margin { left: Side::Px(-INSET), ..Margin::default() }, ..Style::default() };
     let mut clicked = false;
@@ -282,7 +236,6 @@ fn flush(ui: &mut Ui, key: &str, words: &str, tip: Option<&str>) -> bool {
     clicked
 }
 
-/// The download's bar, as wide as the column: a button that does nothing, then Stop. True when Stop is pressed.
 fn progress(ui: &mut Ui, words: &str, share: f32) -> bool {
     ui.node("bar", Style { w: Dim::Pct(100.0), ..Style::default() }, |ui| {
         ui.action_with("progress", words, ActionLook::Running { share }, ActionOpts { grow: 1.0, ..ActionOpts::default() });
@@ -317,8 +270,6 @@ fn java_step(home: &mut LauncherHome, ui: &mut Ui) {
     }
 }
 
-/// Board E1: the sentence, the download with its size and where it comes from, and Later. `why` is what went wrong
-/// last (Adoptium out of reach, a download that failed), said between the sentence and the button.
 fn offer(home: &mut LauncherHome, ui: &mut Ui, size: Option<u64>, why: Option<String>) {
     ui.paragraph(text::JAVA_NEEDED, TextLook::body(Tone::Text));
     if let Some(why) = why {
@@ -339,12 +290,10 @@ fn offer(home: &mut LauncherHome, ui: &mut Ui, size: Option<u64>, why: Option<St
     }
 }
 
-/// The Prism step, built as the Java step is: its sentence, its download with the size, or the bar with Stop.
 fn prism_step(home: &mut LauncherHome, ui: &mut Ui) {
     let prism = home.pages.setup.prism.clone();
     let size = home.pages.setup.prism_size;
     match prism {
-        // Found moves the page on to the sign-in at once; Unknown has nothing to say yet.
         Prism::Unknown | Prism::Found => {}
         Prism::Missing { error: why } => prism_offer(home, ui, size, why),
         Prism::Failed(why) => prism_offer(home, ui, size, Some(why)),
@@ -383,7 +332,6 @@ fn prism_offer(home: &mut LauncherHome, ui: &mut Ui, size: Option<u64>, why: Opt
     }
 }
 
-/// The sign-in: what comes next and the button that opens Prism's window, then the wait for an account.
 fn sign_in_step(home: &mut LauncherHome, ui: &mut Ui) {
     if home.pages.setup.waiting {
         ui.paragraph(text::SIGN_IN_WAITING, TextLook::body(Tone::Text));

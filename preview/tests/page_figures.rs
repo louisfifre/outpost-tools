@@ -1,7 +1,3 @@
-//! The figures, the lists and the history against the page's own code. `tools/page_figures.mjs` cuts measure(), the
-//! lists, showFigures(), remember() and showHistory() out of preview.html and runs them with Node on the out folder;
-//! ours must give the same numbers bit for bit and the same words letter for letter. Skipped (with a line saying
-//! why) when Node, the page or the data is missing.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -21,7 +17,6 @@ fn data_dir() -> PathBuf {
 fn page() -> PathBuf {
     match std::env::var_os("WORLD_PREVIEW_HTML") {
         Some(page) => PathBuf::from(page),
-        // The world-preview repository beside this one, unless WORLD_PREVIEW_DIR names it.
         None => std::env::var_os("WORLD_PREVIEW_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../world-preview")))
@@ -30,8 +25,6 @@ fn page() -> PathBuf {
     }
 }
 
-/// The page's answers, or None (with the reason printed) when they cannot be had. Node runs once for all the
-/// tests: they share its output folder.
 fn page_answers() -> Option<&'static (World, Json)> {
     static ANSWERS: OnceLock<Option<(World, Json)>> = OnceLock::new();
     ANSWERS.get_or_init(ask_the_page).as_ref()
@@ -73,7 +66,6 @@ fn texts(j: &Json) -> Vec<String> {
     j.array().expect("an array").iter().map(|v| v.text().expect("a text")).collect()
 }
 
-/// A number or null, as the page's JSON has them.
 fn option(j: &Json) -> Option<f64> {
     j.num()
 }
@@ -180,7 +172,6 @@ fn ours(cells: &[Cell]) -> Vec<(String, String)> {
 fn f3_the_figure_cells_are_the_pages() {
     let Some((world, meta)) = page_answers() else { return };
     let f = world.measured.figures;
-    // The page's own test run: a run before that differs in every way a figure can.
     let b1 = Figures {
         ocean: f.ocean + 0.34,
         flat: f.flat.map(|v| v - 1.06),

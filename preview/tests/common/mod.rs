@@ -1,6 +1,3 @@
-//! What the run and export tests share: the real data they need (a test says "skipped" without it), a stand-in for
-//! the engine, a root folder of their own under the crate's target\tmp, and the application driven offscreen
-//! by events and frames as the window would.
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -20,7 +17,6 @@ use preview::{PreviewApp, PreviewState};
 pub const W: u32 = 1400;
 pub const H: u32 = 940;
 
-/// The world of the real out folder, or None (with the reason printed) when the data is missing.
 pub fn world() -> Option<World> {
     if !&preview::world::data_dir().join("preview.json").exists() {
         println!("skipped: PREVIEW_DATA_DIR names no out folder");
@@ -29,21 +25,18 @@ pub fn world() -> Option<World> {
     Some(World::load(&preview::world::data_dir()).expect("the data loads"))
 }
 
-/// A plain (not `\\?\`) absolute path.
 pub fn plain(p: &Path) -> PathBuf {
     let c = p.canonicalize().expect("the path exists");
     let s = c.to_string_lossy();
     PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s).to_string())
 }
 
-/// `<crate>/target/tmp`, made.
 pub fn tmp() -> PathBuf {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/tmp");
     std::fs::create_dir_all(&dir).unwrap();
     plain(&dir)
 }
 
-/// A root of the test's own under target\tmp, emptied first.
 pub fn root(name: &str) -> PathBuf {
     let dir = tmp().join(name);
     let _ = std::fs::remove_dir_all(&dir);
@@ -51,15 +44,6 @@ pub fn root(name: &str) -> PathBuf {
     dir
 }
 
-/// A stand-in for the engine, so that the app's run code is tested without the game. It follows the engine's
-/// protocol: the files it deletes first, the progress.json the mod writes (atomically, by a rename), the files a
-/// finished run leaves, timing.json, run.json, an error when the run fails, and the end of the server when the stop
-/// flag is set. It downloads nothing, starts no game and writes only under target\tmp (it refuses any other out or
-/// work folder before it creates anything).
-///
-/// `MERE_STUB` is the mode: "finish" (default) copies the finished out folder `MERE_STUB_FROM` names, "hold" stays in
-/// the map pass with a child process of its own, as the game server is, until it is stopped, "fail" fails after
-/// its first progress, and "stages" lands that folder's files stage by stage, each held until the test lets it go.
 pub fn stub(env: &[(&str, &str)]) -> Engine {
     let get = |k: &str| env.iter().find(|(key, _)| *key == k).map(|(_, v)| v.to_string());
     let mode = get("MERE_STUB").unwrap_or_else(|| "finish".to_string());
@@ -105,7 +89,6 @@ fn stub_run(o: &world_preview::Options, mode: &str, from: Option<&Path>, log: &m
         Ok(())
     };
 
-    // The game starts: no progress file yet, only the engine's lines.
     log("Starting the server");
     pause(1200)?;
     if mode == "stages" {
@@ -122,7 +105,6 @@ fn stub_run(o: &world_preview::Options, mode: &str, from: Option<&Path>, log: &m
         for done in 0..=10 {
             progress("map", at, done, 10)?;
             if mode == "hold" && done == 4 {
-                // Stands for the game server: a process of its own, which only the stop ends.
                 let mut server = Command::new("ping.exe").args(["-n", "600", "127.0.0.1"]).stdin(Stdio::null()).stdout(Stdio::null()).spawn().map_err(|e| e.to_string())?;
                 std::fs::write(out.join("stub-child.pid"), server.id().to_string()).map_err(|e| e.to_string())?;
                 while !stopped() {
@@ -148,7 +130,6 @@ fn stub_run(o: &world_preview::Options, mode: &str, from: Option<&Path>, log: &m
     finish_run(o, &out, log)
 }
 
-/// The files of `from` that `kept` names, copied into `out`.
 fn copy_from(from: &Path, out: &Path, kept: impl Fn(&str) -> bool) -> Result<(), String> {
     for entry in std::fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -159,11 +140,6 @@ fn copy_from(from: &Path, out: &Path, kept: impl Fn(&str) -> bool) -> Result<(),
     Ok(())
 }
 
-/// "stages": the run's files land as the real engine writes them, and the run waits at each landing until the test
-/// writes a gate file into the out folder, so that a test sees each stage for as long as it looks. The sketch
-/// (`coarse.json` and the files its step names) during the sketch pass, then `go-map`; the map's pass at 4 tiles of
-/// 10 with its points known so far (`partial.json` and its two files), then `go-full`; the map (`preview.json` and
-/// its two files) and the extras pass, then `go-end`; the cuts, the ores and the structures, and the run's end.
 fn stages(
     o: &world_preview::Options,
     out: &Path,
@@ -184,7 +160,6 @@ fn stages(
     };
     let step = o.step;
     progress("sketch", 2 * step, 0, 4)?;
-    // As the mod writes them: the two files first, the description that names them last.
     copy_from(from, out, |name| name.starts_with("coarse-") && name.ends_with(".bin"))?;
     copy_from(from, out, |name| name == "coarse.json")?;
     progress("sketch", 2 * step, 4, 4)?;
@@ -201,10 +176,6 @@ fn stages(
     finish_run(o, out, log)
 }
 
-/// The map's points known so far, as the engine writes them during the map's pass (Progress.java `writePartial`):
-/// the north half of the rows of `from`'s map, the others not sampled yet (biome 0xFFFF, height 0), the two files
-/// each written beside its place and moved there, the description last. Its list is the map's, where the engine's
-/// is every biome the generator can place: the loader takes any list.
 fn partial(from: &Path, out: &Path, done: u32, total: u32) -> Result<(), String> {
     let text = std::fs::read_to_string(from.join("preview.json")).map_err(|e| e.to_string())?;
     let samples = preview::json::Json::parse(&text)?.get("samples").and_then(preview::json::Json::num).ok_or("stub: preview.json has no samples")? as usize;
@@ -222,10 +193,8 @@ fn partial(from: &Path, out: &Path, done: u32, total: u32) -> Result<(), String>
     Ok(())
 }
 
-/// What every finished run leaves last: the mod's timing, then the run record the engine writes.
 fn finish_run(o: &world_preview::Options, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
     std::fs::write(out.join("timing.json"), r#"{"workMillis":1500}"#).map_err(|e| e.to_string())?;
-    // As the engine's run record: a switch is kept as 1 or 0.
     let tectonic: Vec<String> = o
         .tectonic
         .iter()
@@ -237,7 +206,6 @@ fn finish_run(o: &world_preview::Options, out: &Path, log: &mut dyn FnMut(&str))
     Ok(out.to_path_buf())
 }
 
-/// The runs a test gives the application: the stub engine, with its mode in `env`.
 pub fn runs(root: &Path, env: &[(&str, &str)]) -> Runs {
     Runs {
         engine_dir: Some(root.to_path_buf()),
@@ -265,13 +233,11 @@ pub fn centre(r: Rect) -> Vec2 {
     Vec2::new(r.x + r.w / 2.0, r.y + r.h / 2.0)
 }
 
-/// Whether a process is still listed by the system.
 pub fn alive(pid: u32) -> bool {
     let out = Command::new("tasklist.exe").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output().expect("tasklist runs");
     String::from_utf8_lossy(&out.stdout).contains(&pid.to_string())
 }
 
-/// Waits (up to `secs`) for the process to be gone.
 pub fn gone_within(pid: u32, secs: u64) -> bool {
     let started = Instant::now();
     while alive(pid) {
@@ -283,7 +249,6 @@ pub fn gone_within(pid: u32, secs: u64) -> bool {
     true
 }
 
-/// The application and its offscreen renderer, the page's dark theme.
 pub struct Rig {
     pub app: PreviewApp,
     pub r: Renderer,
@@ -291,7 +256,6 @@ pub struct Rig {
 }
 
 impl Rig {
-    /// The app with the world loaded as the command line loads it (the form holds the run's settings).
     pub fn new(world: &World, state: PreviewState, runs: Option<Runs>) -> Rig {
         let theme = Theme::dark();
         let mut r = Renderer::offscreen(W, H, 1.0).expect("offscreen renderer");
@@ -309,7 +273,6 @@ impl Rig {
         self.app.frame(&mut self.r, 0.0);
     }
 
-    /// Frames every 100 ms until `done`, or panics with `what` after `secs`.
     pub fn until(&mut self, secs: u64, what: &str, mut done: impl FnMut(&mut Rig) -> bool) {
         let started = Instant::now();
         loop {
@@ -326,7 +289,6 @@ impl Rig {
         self.r.read_rgba().unwrap()
     }
 
-    /// Draws the frame, keeps it as a PNG under target\tmp and returns the pixels.
     pub fn shot(&mut self, name: &str) -> Vec<u8> {
         self.frame();
         let rgba = self.rgba();
@@ -346,7 +308,6 @@ impl Rig {
         [rgba[i], rgba[i + 1], rgba[i + 2]]
     }
 
-    /// A click as the other tests make it: the pointer arrives, goes down, a frame, goes up, a frame.
     pub fn click(&mut self, pos: Vec2) {
         self.app.event(Event::PointerMoved { pos });
         self.app.event(Event::PointerDown { pos, button: Button::Left, clicks: 1 });
@@ -360,13 +321,11 @@ impl Rig {
         self.click(at);
     }
 
-    /// Generate as a person does it: a press on the word of the split action.
     pub fn generate(&mut self) {
         let word = self.app.ids().generate;
         self.click_on(word);
     }
 
-    /// Moves the pointer away from everything, so that nothing is hovered.
     pub fn park(&mut self) {
         self.app.event(Event::PointerMoved { pos: Vec2::new(2.0, 2.0) });
         self.frame();

@@ -1,5 +1,3 @@
-//! The window's housekeeping as the application sees it: a lost device, a change of scale, a run under way that must
-//! not keep the window drawing, and the sheet of the launcher's icons at each scale. Pictures go to target\tmp.
 
 mod common;
 
@@ -13,7 +11,6 @@ use mere_ui::Theme;
 use mere_win32::Renderer;
 use preview::{PreviewApp, PreviewState};
 
-/// An application started on `r` at a size in DIP, as the window would start it.
 fn app_on(world: &preview::world::World, r: &mut Renderer, w: u32, h: u32, scale: f32) -> PreviewApp {
     let mut app = PreviewApp::new(Theme::dark(), true, Vec2::new(w as f32, h as f32), PreviewState::for_world(Some(world)), Some(world.clone()));
     app.start(r);
@@ -21,15 +18,12 @@ fn app_on(world: &preview::world::World, r: &mut Renderer, w: u32, h: u32, scale
     app
 }
 
-/// Two frames, because the first one can ask for a second (the scrollbar's gutter comes a frame late).
 fn settle(app: &mut PreviewApp, r: &mut Renderer) -> Vec<u8> {
     app.frame(r, 0.0);
     app.frame(r, 0.0);
     r.read_rgba().unwrap()
 }
 
-/// P1, device loss: a lost renderer is drawn to without harm, and an application restarted on a new one draws the
-/// same picture as one that never saw a loss.
 #[test]
 fn p1_a_lost_device_is_rebuilt_to_the_same_picture() {
     let Some(world) = world() else { return };
@@ -39,7 +33,7 @@ fn p1_a_lost_device_is_rebuilt_to_the_same_picture() {
 
     a.mark_lost();
     assert!(a.lost());
-    app.frame(&mut a, 0.0); // no panic: a lost renderer ignores what it is given
+    app.frame(&mut a, 0.0);
 
     let mut b = Renderer::offscreen(W, H, 1.0).unwrap();
     app.start(&mut b);
@@ -52,8 +46,6 @@ fn p1_a_lost_device_is_rebuilt_to_the_same_picture() {
     assert!(rebuilt == expected, "the rebuilt picture differs from a fresh one");
 }
 
-/// P2, DPI: the window moving to a screen of another scale resizes its renderer and sends Resized; the picture is
-/// then the one a fresh application makes at that scale.
 #[test]
 fn p2_a_change_of_scale_gives_the_picture_of_that_scale() {
     let Some(world) = world() else { return };
@@ -72,8 +64,6 @@ fn p2_a_change_of_scale_gives_the_picture_of_that_scale() {
     assert!(moved == expected, "the picture after a change of scale differs from a fresh one at 1.5");
 }
 
-/// P3, no busy loop: while a run is under way the application asks for no frame by itself, says when to look again
-/// (within a second), and `tick` follows the run without any renderer.
 #[test]
 fn p3_a_run_under_way_does_not_keep_the_window_drawing() {
     let Some(world) = world() else { return };
@@ -90,7 +80,6 @@ fn p3_a_run_under_way_does_not_keep_the_window_drawing() {
     let wait = rig.app.wake_in().expect("the run is looked at again");
     assert!(wait > 0.0 && wait <= 1.0, "the next look is within a second: {wait}");
 
-    // No renderer from here on: only `tick`.
     let started = Instant::now();
     while rig.app.state().follow.as_ref().and_then(|f| f.part).is_none() {
         rig.app.tick();
@@ -100,7 +89,6 @@ fn p3_a_run_under_way_does_not_keep_the_window_drawing() {
     assert!(rig.app.running(), "still under way: tick reads, it does not end the run");
     let stop = rig.app.ids().stop;
     rig.click_on(stop);
-    // Hidden, no frame comes: tick alone must end the run and tell it, or a minimised window says running for good.
     let ended_at = Instant::now();
     while rig.app.running() {
         rig.app.tick();
@@ -111,8 +99,6 @@ fn p3_a_run_under_way_does_not_keep_the_window_drawing() {
     assert!(!preview::bar::window_title(rig.app.state()).contains("running"), "the title still says running");
 }
 
-/// The sheet of the 15 icons (the pack's cube is the fifteenth) at 16 DIP, in --muted on the first row and --text on
-/// the second, at the three scales a screen has. The icons are fully coloured device pixels where they are crisp.
 #[test]
 fn icon_sheets() {
     let t = Theme::dark();
@@ -145,7 +131,6 @@ fn icon_sheets() {
         std::fs::write(&path, mere_png::encode(pw, ph, &rgba)).unwrap();
         println!("wrote {}", path.display());
 
-        // Each crisp icon box holds the ground and the icon's colour, nothing between.
         let (ground, muted) = (rgb(t.ground), rgb(t.muted));
         let first = Rect::new(12.0, 12.0, 16.0, 16.0);
         let mut seen = std::collections::BTreeSet::new();
@@ -159,8 +144,6 @@ fn icon_sheets() {
     }
 }
 
-/// A crisp icon's equal edges are equal on screen wherever the icon sits: the maximise box has four edges of 2 grid
-/// units, and each must come out as many device pixels as the others (issue: the top edge was 2 px, the rest 1 px).
 #[test]
 fn crisp_icon_edges_of_equal_width_stay_equal() {
     let t = Theme::dark();
@@ -183,7 +166,6 @@ fn crisp_icon_edges_of_equal_width_stay_equal() {
                 [rgba[k], rgba[k + 1], rgba[k + 2]] != ground
             };
             let (cx, cy) = (((rect.x + 8.0) * scale) as u32, ((rect.y + 8.0) * scale) as u32);
-            // The runs of ink down the middle column (top then bottom edge) and along the middle row (left then right).
             let runs = |len: u32, at: &dyn Fn(u32) -> bool| {
                 let mut v = Vec::new();
                 let mut n = 0;

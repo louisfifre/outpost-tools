@@ -1,12 +1,3 @@
-// A new profile: the Prism instance folder Outpost Tools writes itself, from a game version and a With Fabric choice
-// (specs/play-a-profile.md, New profile and Rules). Nothing here starts Prism, Java or the game, and nothing signs
-// in: it reads Mojang's version list and Fabric's list of loaders, then writes two files and an empty game folder.
-// The game itself downloads at the profile's first Play.
-//
-// The public entry points are `create_instance` (everything), and its parts for a caller that has its own source of
-// versions, as the .mrpack import has: `write_instance` writes a `NewInstance`, `fabric_loader` and `game_releases`
-// ask the network, `performance_mods` names what Fabric profiles bring.
-
 use std::{
     fmt, fs, io,
     path::{Path, PathBuf},
@@ -21,21 +12,15 @@ use super::key_value::Cfg;
 pub const VERSION_MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 const FABRIC_META: &str = "https://meta.fabricmc.net/v2/versions/loader";
 
-// Prism's own uids for the components of a Fabric profile (its meta service names them so).
 const MINECRAFT: &str = "net.minecraft";
 const INTERMEDIARY: &str = "net.fabricmc.intermediary";
 const FABRIC_LOADER: &str = "net.fabricmc.fabric-loader";
 
-/// Why a profile could not be made, each one a thing the page can say in a sentence.
 #[derive(Debug)]
 pub enum InstanceError {
-    /// A list could not be fetched or read: the address and what went wrong.
     Network(String),
-    /// The game version is not in Mojang's list of releases.
     UnknownVersion(String),
-    /// Fabric has no stable loader for this game version.
     NoFabric(String),
-    /// The name or the version cannot make a folder or a file.
     Invalid(String),
     Io(io::Error),
 }
@@ -60,12 +45,10 @@ impl From<io::Error> for InstanceError {
     }
 }
 
-/// Gets the bytes of an address. The network sits behind this so tests read fixtures.
 pub trait Fetch {
     fn get(&self, url: &str) -> Result<Vec<u8>, InstanceError>;
 }
 
-/// The real network: blocking, with a User-Agent that names the program and carries nothing personal.
 pub struct HttpFetch {
     agent: ureq::Agent,
 }
@@ -103,7 +86,6 @@ impl Fetch for HttpFetch {
 pub enum VersionKind {
     Release,
     Snapshot,
-    /// Mojang's old_alpha and old_beta.
     Old,
 }
 
@@ -111,20 +93,16 @@ pub enum VersionKind {
 pub struct GameVersion {
     pub id: String,
     pub kind: VersionKind,
-    /// ISO 8601, as Mojang writes it: the list sorts by it, newest first.
     pub release_time: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VersionManifest {
-    /// The id Mojang names the latest release: the one a new profile proposes.
     pub latest_release: String,
-    /// Every version, newest first.
     pub versions: Vec<GameVersion>,
 }
 
 impl VersionManifest {
-    /// The releases only, newest first: what the version choice of a new profile lists.
     pub fn releases(&self) -> impl Iterator<Item = &GameVersion> {
         self.versions.iter().filter(|v| v.kind == VersionKind::Release)
     }
@@ -134,7 +112,6 @@ impl VersionManifest {
     }
 }
 
-/// Reads Mojang's version manifest (version_manifest_v2.json).
 pub fn parse_version_manifest(bytes: &[u8]) -> Result<VersionManifest, InstanceError> {
     let bad = |what: &str| InstanceError::Network(format!("Mojang's version list has no {what}"));
     let value: Value = serde_json::from_slice(super::key_value::strip_bom(bytes))
@@ -152,18 +129,14 @@ pub fn parse_version_manifest(bytes: &[u8]) -> Result<VersionManifest, InstanceE
         let release_time = v["releaseTime"].as_str().unwrap_or_default().to_string();
         versions.push(GameVersion { id, kind, release_time });
     }
-    // The file is already newest first; sorting by the ISO time keeps that if it ever is not.
     versions.sort_by(|a, b| b.release_time.cmp(&a.release_time));
     Ok(VersionManifest { latest_release, versions })
 }
 
-/// The list of game versions, from Mojang's manifest.
 pub fn game_releases(fetch: &dyn Fetch) -> Result<VersionManifest, InstanceError> {
     parse_version_manifest(&fetch.get(VERSION_MANIFEST_URL)?)
 }
 
-/// The newest stable Fabric loader in Fabric's answer for one game version
-/// (`/v2/versions/loader/<game>`, newest first), None when it lists no stable one.
 pub fn parse_stable_loader(bytes: &[u8]) -> Result<Option<String>, InstanceError> {
     let value: Value = serde_json::from_slice(bytes).map_err(|e| InstanceError::Network(format!("Fabric's list is not JSON: {e}")))?;
     let entries = value.as_array().ok_or_else(|| InstanceError::Network("Fabric's list is not a list".into()))?;
@@ -175,28 +148,22 @@ pub fn parse_stable_loader(bytes: &[u8]) -> Result<Option<String>, InstanceError
         .map(String::from))
 }
 
-/// The latest stable Fabric loader for a game version, from Fabric's meta API. NoFabric when there is none.
 pub fn fabric_loader(fetch: &dyn Fetch, game_version: &str) -> Result<String, InstanceError> {
     check_version_id(game_version)?;
     let bytes = fetch.get(&format!("{FABRIC_META}/{game_version}"))?;
     parse_stable_loader(&bytes)?.ok_or_else(|| InstanceError::NoFabric(game_version.to_string()))
 }
 
-/// A Modrinth project, named by its id: the id never changes, the slug can.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModrinthProject {
     pub id: &'static str,
     pub name: &'static str,
 }
 
-/// The performance mods a Fabric profile brings, Sodium and Lithium first. Only the projects are named: choosing and
-/// downloading a version for the profile's game is the Modrinth client's work. Which other mods stay kept up is still
-/// to check (specs/play-a-profile.md, New profile).
 pub fn performance_mods() -> &'static [ModrinthProject] {
     &[ModrinthProject { id: "AANobbMI", name: "Sodium" }, ModrinthProject { id: "gvQqBUqZ", name: "Lithium" }]
 }
 
-/// The memory a profile gets, in megabytes, written as Prism's own override.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Memory {
     pub min_mb: u32,
@@ -204,21 +171,15 @@ pub struct Memory {
 }
 
 impl Memory {
-    /// A new profile's start: a 2 GB maximum for the plain game (the maintainer, 2026-11-25), 3 GB with the
-    /// performance mods, and a 1 GB minimum for both. The 3 GB and the 1 GB are to validate.
     pub fn starting(fabric: bool) -> Memory {
         Memory { min_mb: 1024, max_mb: if fabric { 3072 } else { 2048 } }
     }
 }
 
-/// Everything that makes the files of a profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewInstance {
-    /// The name the user reads, kept as typed in `instance.cfg`.
     pub name: String,
-    /// A Mojang version id, `26.3`.
     pub game_version: String,
-    /// The Fabric loader's version; None is the plain game.
     pub fabric_loader: Option<String>,
     pub memory: Memory,
 }
@@ -233,8 +194,6 @@ impl NewInstance {
         }
     }
 
-    /// The text of `mmc-pack.json`: the components Prism resolves into the game, in Prism's own layout (4 spaces,
-    /// keys sorted). Prism adds the LWJGL component and what Minecraft requires when it first reads the file.
     pub fn mmc_pack_json(&self) -> String {
         let game = &self.game_version;
         let mut components = vec![json!({
@@ -250,7 +209,6 @@ impl NewInstance {
         pretty(&json!({ "components": components, "formatVersion": 1 }))
     }
 
-    /// The settings of `instance.cfg`, written by the same `Cfg` that changes them later, so the quoting is one.
     pub(super) fn cfg(&self) -> Cfg {
         let mut cfg = Cfg::new();
         cfg.set("ConfigVersion", "1.3");
@@ -264,7 +222,6 @@ impl NewInstance {
     }
 }
 
-// The two components Prism keeps for Fabric: the intermediary mappings of the game version, and the loader.
 fn fabric_components(game: &str, loader: &str) -> [Value; 2] {
     [
         json!({
@@ -295,8 +252,6 @@ fn pretty(pack: &Value) -> String {
     text
 }
 
-/// What a profile's `mmc-pack.json` says: its game version and, when Fabric is installed, the loader's version.
-/// None when the text is no such file or names no game.
 pub fn pack_versions(text: &str) -> Option<(String, Option<String>)> {
     let pack: Value = serde_json::from_str(text).ok()?;
     let version = |uid: &str| {
@@ -305,8 +260,6 @@ pub fn pack_versions(text: &str) -> Option<(String, Option<String>)> {
     Some((version(MINECRAFT)?, version(FABRIC_LOADER)))
 }
 
-/// The same `mmc-pack.json` with Fabric's loader at `loader`: the loader is changed where it stands, or its two
-/// components are added when the profile has none. What Prism added to the file (LWJGL and the rest) is kept.
 pub fn with_fabric_loader(text: &str, loader: &str) -> Result<String, InstanceError> {
     check_version_id(loader)?;
     let mut pack: Value = serde_json::from_str(text).map_err(|e| InstanceError::Invalid(format!("mmc-pack.json is not JSON: {e}")))?;
@@ -321,26 +274,19 @@ pub fn with_fabric_loader(text: &str, loader: &str) -> Result<String, InstanceEr
     Ok(pretty(&pack))
 }
 
-/// A profile written to the disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WrittenInstance {
-    /// The folder's name under Prism's `instances`: the id Prism and `--launch` know it by.
     pub id: String,
     pub dir: PathBuf,
-    /// The game folder, `minecraft`: where mods, worlds and options go.
     pub game_dir: PathBuf,
 }
 
-/// A folder name for a profile: lowercase letters, digits and dashes, the characters the rest of the api accepts as
-/// an instance id. Common Latin accents are written without them (é as e, ß as ss), and a name Windows keeps for
-/// devices (con, nul, com1...) gets "-profile" after it.
 pub fn slug(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars().flat_map(char::to_lowercase) {
         match unaccent(c) {
             Some(plain) => out.push_str(plain),
             None if c.is_ascii_alphanumeric() => out.push(c),
-            // A combining accent of a decomposed letter: the letter before it is already written.
             None if ('\u{300}'..='\u{36f}').contains(&c) => {}
             None => {
                 if !out.is_empty() && !out.ends_with('-') {
@@ -358,7 +304,6 @@ pub fn slug(name: &str) -> String {
     if device { format!("{out}-profile") } else { out.to_string() }
 }
 
-/// The plain letters of a lowercase Latin letter with an accent or a ligature; None for anything else.
 fn unaccent(c: char) -> Option<&'static str> {
     Some(match c {
         'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
@@ -395,10 +340,6 @@ fn check_version_id(id: &str) -> Result<(), InstanceError> {
     Ok(())
 }
 
-/// Writes the profile's instance folder under Prism's `instances` folder: `instance.cfg`, `mmc-pack.json` and an
-/// empty `minecraft` game folder (with `mods` for a Fabric profile). The folder is the name's slug, with `-2`, `-3`
-/// after it when taken; it is claimed with a plain create, so a folder that exists is never touched. Prism must not
-/// be running: it keeps its instances in memory and would not see the new one until it reads the folder again.
 pub fn write_instance(instances: &Path, new: &NewInstance) -> Result<WrittenInstance, InstanceError> {
     check_version_id(&new.game_version)?;
     if new.name.is_empty() {
@@ -430,15 +371,12 @@ pub fn write_instance(instances: &Path, new: &NewInstance) -> Result<WrittenInst
         new.cfg().write(&dir.join("instance.cfg"))
     })();
     if let Err(e) = written {
-        // Our own folder, made a moment ago: nothing of the user's is in it.
         let _ = fs::remove_dir_all(&dir);
         return Err(e.into());
     }
     Ok(WrittenInstance { id, dir, game_dir })
 }
 
-/// A new profile from a name, a game version and the With Fabric choice: checks the version against Mojang's list,
-/// takes the latest stable Fabric loader when asked, and writes the instance.
 pub fn create_instance(fetch: &dyn Fetch, instances: &Path, name: &str, game_version: &str, with_fabric: bool) -> Result<WrittenInstance, InstanceError> {
     if !game_releases(fetch)?.is_release(game_version) {
         return Err(InstanceError::UnknownVersion(game_version.to_string()));
@@ -454,7 +392,6 @@ mod tests {
     const MANIFEST: &[u8] = include_bytes!("../../fixtures/instance/version_manifest.json");
     const LOADERS: &[u8] = include_bytes!("../../fixtures/instance/fabric_loaders_26.3.json");
     const UNSTABLE: &[u8] = include_bytes!("../../fixtures/instance/fabric_loaders_unstable.json");
-    // What Prism wrote for a Fabric profile on 26.3 (versions only: nothing personal).
     const PRISM_PACK: &str = include_str!("../../fixtures/instance/prism-mmc-pack.json");
     const PRISM_CFG: &str = include_str!("../../fixtures/instance/prism-instance.cfg");
 
@@ -502,7 +439,6 @@ mod tests {
         assert_eq!(parse_stable_loader(b"[]").unwrap(), None);
         assert!(matches!(fabric_loader(&Fixtures, "1.20.1"), Err(InstanceError::NoFabric(_))));
         assert_eq!(fabric_loader(&Fixtures, "26.3").unwrap(), "0.20.1");
-        // A version is a path segment of an address: nothing else gets through.
         assert!(matches!(fabric_loader(&Fixtures, "26.3/../x"), Err(InstanceError::Invalid(_))));
     }
 
@@ -515,7 +451,6 @@ mod tests {
     #[test]
     fn mmc_pack_matches_what_prism_wrote_but_for_what_prism_adds_itself() {
         let mut prism: Value = serde_json::from_str(PRISM_PACK).unwrap();
-        // Prism adds LWJGL and Minecraft's requirement on it when it resolves the game's files.
         prism["components"].as_array_mut().unwrap().retain(|c| c["uid"] != "org.lwjgl3");
         prism["components"][0].as_object_mut().unwrap().remove("cachedRequires");
         let ours: Value = serde_json::from_str(&NewInstance::new("x", "26.3", Some("0.20.1")).mmc_pack_json()).unwrap();
@@ -562,7 +497,6 @@ mod tests {
         assert_eq!(slug("com10"), "com10");
         assert_eq!(slug("console"), "console");
         assert_eq!(slug("com0"), "com0");
-        // Trailing dots and spaces cannot reach a slug.
         assert_eq!(slug("pack. "), "pack");
     }
 
@@ -573,7 +507,6 @@ mod tests {
         assert_eq!(slug("Été 2026"), "ete-2026");
         assert_eq!(slug("Crème brûlée à l'ail"), "creme-brulee-a-l-ail");
         assert_eq!(slug("Straße Œuvre Ñandú Çà"), "strasse-oeuvre-nandu-ca");
-        // A decomposed é (e and a combining accent) is an e as well.
         assert_eq!(slug("Cafe\u{301}"), "cafe");
         assert_eq!(slug("日本語"), "profile");
         assert!(slug("../x").chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
@@ -642,7 +575,6 @@ mod tests {
             uids
         };
         assert_eq!(uids(&before), uids(&after));
-        // The same layout Prism writes, so it rewrites nothing on its next start.
         assert!(moved.ends_with("}
 ") && moved.contains("
     \"components\""));
@@ -657,7 +589,6 @@ mod tests {
         assert!(matches!(with_fabric_loader("{}", "0.18.4"), Err(InstanceError::Invalid(_))));
     }
 
-    // The real network: Mojang's and Fabric's public lists, no account, nothing downloaded. Run on request.
     #[test]
     #[ignore]
     fn live_lists_have_the_shape_we_read() {

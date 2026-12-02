@@ -1,6 +1,3 @@
-// The dev server: scripts/dev-server.ps1 started in a console of its own, its state read from the processes and its
-// log, stopped over RCON, and the settings the page shows, kept in launch.json and server.properties of its folder.
-
 use std::{
     fs,
     path::PathBuf,
@@ -14,14 +11,12 @@ use super::key_value::{Props, strip_bom};
 use super::{Api, Failure, Live, Reply, as_int, first_line, squeeze};
 use crate::system;
 
-// The last start of the dev server asked from the page: the console it runs in.
 pub(super) struct ServerLaunch {
     console: Child,
     saw_java: bool,
     busy: Instant,
 }
 
-// The server.properties keys the page shows, with the bounds a value must keep.
 const SERVER_KEYS: [(&str, &str, i64, i64); 4] = [
     ("viewDistance", "view-distance", 3, 32),
     ("simulationDistance", "simulation-distance", 5, 32),
@@ -34,7 +29,6 @@ impl Api {
         Ok(self.config()?.dev_server.join("server.properties"))
     }
 
-    // One word for where the server stands, read from the processes and the server's log.
     fn server_state(&self, live: &mut Live) -> Result<&'static str, Failure> {
         let dir = &self.config()?.dev_server;
         let marker = format!("{}\\fabric-server-", dir.display()).to_lowercase();
@@ -57,19 +51,15 @@ impl Api {
         if l.console.try_wait().ok().flatten().is_some() || l.saw_java {
             return Ok("stopped");
         }
-        // The console is still open with no server in it: either a step before the server (the download, the mod
-        // sync) is running under it, or the script has ended and the window waits to be read.
         let console = l.console.id();
         if processes.iter().any(|p| p.parent == Some(console)) {
             l.busy = Instant::now();
             return Ok("preparing");
         }
-        // Between two steps there is no child for a moment: only a long quiet means the script has ended.
         Ok(if l.busy.elapsed() < Duration::from_secs(4) { "preparing" } else { "failed" })
     }
 
     fn server_launch_settings(&self) -> Result<(i64, String), Failure> {
-        // How dev-server.ps1 starts Java, saved by the page in launch.json of the server folder.
         let saved: Value = fs::read(self.config()?.dev_server.join("launch.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(strip_bom(&b)).ok())
@@ -86,7 +76,6 @@ impl Api {
 
     pub(super) fn server_info(&self, live: &mut Live) -> Result<Value, Failure> {
         let (memory, java_args) = self.server_launch_settings()?;
-        // server.properties is written by dev-server.ps1 on its first run (with the RCON password): until then, nothing to show.
         let props = Props::read(&self.server_props()?).map(|props| {
             let mut out = json!({
                 "motd": props.get("motd").unwrap_or_default(),
@@ -114,7 +103,6 @@ impl Api {
         }
         let dir = &self.config()?.dev_server;
         if !self.eula()? {
-            // Accepting the EULA is the owner's decision: the page only says where.
             let file = dir.join("eula.txt");
             return Ok(Reply::error(
                 412,
@@ -139,7 +127,6 @@ impl Api {
                 return Ok(Reply::empty(409));
             }
         }
-        // The server saves the worlds and ends on its own "stop" command, sent over RCON as scripts/rcon.ps1 does.
         let port = Props::read(&self.server_props()?)
             .and_then(|p| p.get("rcon.port"))
             .and_then(|v| v.trim().parse::<u16>().ok())
@@ -171,7 +158,6 @@ impl Api {
         }
         {
             let mut live = self.live();
-            // The server reads its settings when it starts: a change now would say something that is not so.
             if matches!(self.server_state(&mut live)?, "preparing" | "starting" | "running") {
                 return Ok(Reply::empty(409));
             }
@@ -194,8 +180,6 @@ impl Api {
     }
 }
 
-// The server's settings the page sent are ones the server can take. Its properties are checked only when sent, and
-// then server.properties must exist (`props_exist`): dev-server.ps1 writes it on the first start.
 pub(super) fn settings_valid(body: &Value, machine_mb: u64, props_exist: bool) -> bool {
     let memory = as_int(&body["memoryMb"]);
     let java_args = squeeze(body["javaArgs"].as_str().unwrap_or_default());
@@ -212,8 +196,7 @@ pub(super) fn settings_valid(body: &Value, machine_mb: u64, props_exist: bool) -
     if !SERVER_KEYS.iter().all(|(name, _, min, max)| as_int(&props[*name]).is_some_and(|n| n >= *min && n <= *max)) {
         return false;
     }
-    // The line under the server's name in the game's list. server.properties escapes anything beyond plain text, so
-    // plain text only.
+    // server.properties escapes anything beyond plain text, so the line under the server's name is plain text only.
     let motd = props["motd"].as_str().unwrap_or("\\");
     if motd.chars().count() > 59 || !motd.chars().all(|c| (' '..='~').contains(&c) && c != '\\') {
         return false;
@@ -221,8 +204,6 @@ pub(super) fn settings_valid(body: &Value, machine_mb: u64, props_exist: bool) -
     props["whitelist"].is_boolean()
 }
 
-// Why rcon.ps1 did not deliver "stop" (the server refused the password, or was not listening): the first line of its
-// error. None when it did.
 fn stop_refused(out: &Output) -> Option<String> {
     if out.status.success() {
         return None;
@@ -263,7 +244,6 @@ mod tests {
     #[test]
     fn settings_within_their_bounds_are_taken() {
         assert!(settings_valid(&settings(), 8192, true));
-        // Numbers may come as text, and the properties may be left out before the first start.
         assert!(settings_valid(&json!({ "memoryMb": "2048", "javaArgs": "" }), 8192, false));
         let mut edge = settings();
         edge["props"]["viewDistance"] = json!(32);
@@ -293,7 +273,6 @@ mod tests {
         assert!(refused(&|b| b["props"]["motd"] = json!("caf\u{e9}")));
         assert!(refused(&|b| b["props"]["motd"] = json!(null)));
         assert!(refused(&|b| b["props"]["whitelist"] = json!("true")));
-        // Properties sent before server.properties exists.
         assert!(!settings_valid(&settings(), 8192, false));
     }
 }

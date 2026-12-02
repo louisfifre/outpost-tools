@@ -1,6 +1,3 @@
-//! Home's SERVERS section (board A1) over the fake api: each server the api lists on a line of its own, its page opened
-//! and its start, stop and EULA asked by its id, and the one dev server kept for an api that lists none.
-
 mod common;
 
 use common::*;
@@ -11,7 +8,6 @@ use outpost_tools::text;
 use mere_math::Vec2;
 use serde_json::json;
 
-/// The app on the board's profiles, accounts and two servers.
 fn board_rig(w: u32, h: u32) -> Rig {
     let api = board_api();
     board_servers(&api);
@@ -33,10 +29,8 @@ fn a1_each_server_the_api_lists_has_its_line() {
     assert!(!rig.says("Dev server"), "the one dev server gives way to the list");
     let ids: Vec<String> = rig.home().ids().server_rows.iter().map(|r| r.profile.clone()).collect();
     assert_eq!(ids, ["Friday world", "Test server"]);
-    // One above the other, the running one first as the api listed it.
     let (a, b) = (rig.rect(row_of(&rig, "Friday world").row), rig.rect(row_of(&rig, "Test server").row));
     assert!(b.y > a.y + a.h - 1.0 && (a.x - b.x).abs() < 0.01);
-    // A running server shows Stop and a stopped one Start.
     assert!(rig.rect(row_of(&rig, "Friday world").play).w > 0.0);
     rig.write("home_a1_servers_1400.png");
 }
@@ -71,11 +65,9 @@ fn a1_a_press_on_a_line_opens_that_servers_page_and_asks_its_description() {
     assert_eq!(rig.home().page(), Some(&Page::Server));
     assert!(rig.api.count("GET", "/api/server?id=Test%20server") >= 1, "{:?}", rig.api.asked());
     rig.frame();
-    // The page is the board's C1: the EULA to accept, and what it was made from.
     for words in ["To start this server, accept the ", "Accept", "Tectonic islands \u{b7} seed 48213", "3 mods not needed on a server"] {
         assert!(rig.says(words), "the page says {words:?}");
     }
-    // Accept and the folder name that server.
     let accept = rig.home().pages.server.accept;
     rig.click(accept);
     assert_eq!(rig.api.last_body("POST", "/api/server/eula"), Some(json!({"id": "Test server"})));
@@ -129,7 +121,6 @@ fn a1_an_api_that_lists_no_servers_leaves_the_one_server() {
     assert_eq!(rig.api.count("GET", "/api/servers"), 1);
     rig.hover_at(Vec2::new(5.0, 930.0));
     assert!(rig.says("Dev server") && rig.says("stopped \u{b7} joins at localhost:25565"));
-    // Its routes are the plain ones, with no id.
     let play = rig.home().ids().server_play;
     rig.click(play);
     assert_eq!(rig.api.last_body("POST", "/api/server/start"), Some(serde_json::Value::Null));
@@ -190,6 +181,5 @@ fn a2_an_account_the_api_cannot_add_yet_says_why_on_home() {
     let at = rig.texts().iter().find(|(_, t, _)| t == "Add an account").map(|(p, _, _)| *p).expect("the row is drawn");
     rig.click_at(Vec2::new(at.x + 8.0, at.y + 8.0));
     rig.frame();
-    // The note under the profiles wraps: its two lines are the sentence.
     assert!(rig.says("Adding an account needs the Microsoft sign-in, which is not") && rig.says("built yet."));
 }

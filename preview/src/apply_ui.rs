@@ -1,10 +1,3 @@
-//! What Apply is made of. The first line of the settings, "Back to" and its two choices that put every value back (to
-//! the pack's, to Tectonic's own; each is pressed while the form is there, both when the pack is Tectonic's own). Then,
-//! the Apply split action at the bottom row (its word is the only control that writes; its chevron opens the list of
-//! places, `places.rs`, the kit's menu with multiple selectors, ending on "Choose a folder…"), and above the row what
-//! the last apply said, and what to do when no game was found or a folder was refused. The shell only records the press (`Want::Apply`);
-//! the application writes (`apply.rs`).
-
 use mere_math::Rect;
 use mere_layout::{Margin, Side, Style};
 use mere_ui::tokens::GAP;
@@ -16,7 +9,6 @@ use crate::settings::{original_values, same_values};
 use crate::shell::{ShellIds, Want};
 use crate::text;
 
-/// Why a place was refused, as its sentence ends.
 fn why(r: Refusal) -> &'static str {
     match r {
         Refusal::Missing => text::REFUSED_MISSING,
@@ -27,8 +19,6 @@ fn why(r: Refusal) -> &'static str {
     }
 }
 
-/// What a finished apply says: one quiet sentence for what was saved (the places, what makes them take the values,
-/// what changes in a world), then one amber sentence per place refused, and the snapshot a prod copy could not write.
 pub fn report_words(r: &Report) -> (String, Vec<String>) {
     let saved: Vec<_> = r.saved().collect();
     let mut quiet: Vec<&str> = Vec::new();
@@ -37,12 +27,10 @@ pub fn report_words(r: &Report) -> (String, Vec<String>) {
     if !saved.is_empty() {
         quiet.push(&saved_for);
     }
-    // A game reads its file at its start: restarting it is all there is to do.
     let game = saved.iter().any(|w| w.kind == Kind::Game);
     if game {
         quiet.push(text::APPLY_RESTART);
     }
-    // The pack's source and the test server reach a game through the pack's sync, at its next start: what runs then.
     if saved.iter().any(|w| w.kind != Kind::Game) {
         let server = r.running.iter().any(|x| matches!(x, Running::Server(_)));
         let client = r.running.contains(&Running::Game) && !game;
@@ -53,7 +41,6 @@ pub fn report_words(r: &Report) -> (String, Vec<String>) {
             (false, false) => {}
         }
     }
-    // Only a prod copy has a snapshot, and only there do the values outlast a deploy by being committed.
     if saved.iter().any(|w| w.snapshot == Snapshot::Written) {
         quiet.push(text::APPLY_PROD_LIMIT);
     }
@@ -67,7 +54,6 @@ pub fn report_words(r: &Report) -> (String, Vec<String>) {
     (quiet.join(" "), warn)
 }
 
-/// The ids this module builds are Id::ROOT until it builds them: a frame that does not open the choices leaves them so.
 pub fn forget(ids: &mut ShellIds) {
     ids.apply_note = mere_ui::Id::ROOT;
     ids.apply_text.clear();
@@ -80,8 +66,6 @@ pub fn forget(ids: &mut ShellIds) {
     ids.details = mere_ui::Id::ROOT;
 }
 
-/// The first line of the settings: "Back to" as plain text, and the two choices at the far right, which are actions
-/// (underlined words, as "New profile" is). One is disabled while the settings already equal it.
 pub fn back_line(ui: &mut Ui, values: &mut [f64; 43], baseline: &[f64; 43], ids: &mut ShellIds) {
     ids.profiles = ui.node("profiles", Style::default(), |ui| {
         ui.text(text::BACK_TO, TextLook::body(Tone::Muted));
@@ -104,13 +88,10 @@ pub fn back_line(ui: &mut Ui, values: &mut [f64; 43], baseline: &[f64; 43], ids:
     });
 }
 
-/// What Apply would do with the form as it is, for the action on the row and for its choices.
 pub struct Facts {
     pub working: bool,
     pub none_ticked: bool,
-    /// A place ticked whose file does not hold the form yet: there is something to write.
     pub stale: bool,
-    /// The pack's source holds the form, but the launcher's copy of it is behind: Apply is lit with no field marked.
     pub behind: bool,
     pub enabled: bool,
 }
@@ -123,7 +104,6 @@ pub fn facts(places: &[Place], values: &[f64; 43], notice: &Notice) -> Facts {
     Facts { working, none_ticked: ticked.is_empty(), stale, behind, enabled: stale && !working }
 }
 
-/// What the last apply said, while the form still holds what it wrote; or that it is under way.
 fn said_words(notice: &Notice, values: &[f64; 43]) -> (String, Vec<String>) {
     match notice {
         Notice::Working => (text::APPLY_WORKING.to_string(), Vec::new()),
@@ -132,8 +112,6 @@ fn said_words(notice: &Notice, values: &[f64; 43]) -> (String, Vec<String>) {
     }
 }
 
-/// What the last apply said, as the paragraphs above the row. It stays there after the apply closed its choices,
-/// until the panel is closed. True when there was something to say.
 pub fn notice_block(ui: &mut Ui, notice: &Notice, values: &[f64; 43], ids: &mut ShellIds) -> bool {
     let (quiet, warn) = said_words(notice, values);
     let said = !quiet.is_empty() || !warn.is_empty();
@@ -153,32 +131,23 @@ pub fn notice_block(ui: &mut Ui, notice: &Notice, values: &[f64; 43], ids: &mut 
     said
 }
 
-/// The fields of the state it reads and writes, one by one: it is built in the shell's bottom block, which holds
-/// other fields of the state.
 pub struct Apply<'a> {
     pub values: &'a [f64; 43],
     pub places: &'a mut Vec<Place>,
     pub open: &'a mut bool,
     pub notice: &'a Notice,
     pub want: &'a mut Option<Want>,
-    /// The bottom row as the last frame laid it out: the list of places is as wide as the row, not as the button.
     pub row: Option<Rect>,
 }
 
-/// Apply as a split action: its word writes (disabled while no place is ticked that lacks the form, or a write is under
-/// way) and its chevron opens the list of places above the button, the kit's menu with multiple selectors, ending on
-/// "Choose a folder…". What Apply has to say is not here: `apply_words`.
 pub fn apply_split(ui: &mut Ui, s: Apply, ids: &mut ShellIds) {
     let Facts { enabled, behind, none_ticked, stale, .. } = facts(s.places, s.values, s.notice);
-    // The place line: what the chevron's list holds, named in the word's hint.
     ids.place_text = places::line(s.places);
     let mut rows = Vec::new();
     let (mut action, mut choose) = (mere_ui::Id::ROOT, false);
     let places = &mut *s.places;
     let opts = SplitOpts { word_disabled: !enabled, chevron_disabled: false, up: true, list_over: s.row };
     let r = ui.split_action("apply", text::APPLY, ActionLook::Primary, s.open, opts, |ui| {
-        // The games, then the repository's places, then the action: three groups, each parted from the one before
-        // by its own separator. A group with no place is left out.
         let (games, others): (Vec<_>, Vec<_>) = places.iter_mut().enumerate().partition(|(_, p)| p.kind == Kind::Game);
         for (key, group) in [("games", games), ("repository", others)] {
             if group.is_empty() {
@@ -186,7 +155,6 @@ pub fn apply_split(ui: &mut Ui, s: Apply, ids: &mut ShellIds) {
             }
             ui.group(key, |ui| {
                 for (i, p) in group {
-                    // Several places at once: each row has its multiple selector, and a press flips that place alone.
                     let row = SelectionRow { label: &p.name, detail: &p.how, detail_tail: &p.path, selector: Selector::Multiple, selected: p.ticked, disabled: false };
                     let o = ui.selection_row(&format!("p{i}"), row);
                     if o.clicked {
@@ -209,7 +177,6 @@ pub fn apply_split(ui: &mut Ui, s: Apply, ids: &mut ShellIds) {
     ids.place_action = action;
     let hint = if none_ticked { text::APPLY_NO_PLACE } else if behind { text::APPLY_BEHIND_HINT } else if !stale { text::APPLY_SAME } else { text::APPLY_HINT };
     ui.title(word.id, hint);
-    // The system's dialog takes the screen: the list closes under it and the chevron keeps the keyboard.
     if choose {
         *s.open = false;
         *s.want = Some(Want::ChooseFolder);
@@ -220,15 +187,12 @@ pub fn apply_split(ui: &mut Ui, s: Apply, ids: &mut ShellIds) {
     }
 }
 
-/// What the row's Apply has to say, above the row, only when there is something: what the last apply said (it stays
-/// until the panel closes), what to do when no game was found or a folder was refused.
 pub fn apply_words(ui: &mut Ui, places: &[Place], values: &[f64; 43], notice: &Notice, refused: bool, ids: &mut ShellIds) {
     let Facts { working, behind, .. } = facts(places, values, notice);
     notice_block(ui, notice, values, ids);
     if behind && !working {
         ui.paragraph(text::APPLY_BEHIND, TextLook::small(Tone::Muted));
     }
-    // A folder refused says why in amber, in the place of the sentence that asked for it.
     if refused {
         ui.paragraph(text::NOT_A_GAME, TextLook::small(Tone::Warn));
         ids.place_note = text::NOT_A_GAME;
@@ -238,7 +202,6 @@ pub fn apply_words(ui: &mut Ui, places: &[Place], values: &[f64; 43], notice: &N
     }
 }
 
-/// Whether `apply_words` has something to say: the shell draws its hairline only then.
 pub fn has_words(places: &[Place], values: &[f64; 43], notice: &Notice, refused: bool) -> bool {
     let Facts { working, behind, .. } = facts(places, values, notice);
     let (quiet, warn) = said_words(notice, values);

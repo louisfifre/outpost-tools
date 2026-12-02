@@ -1,16 +1,3 @@
-// The routes of a profile from a profile file, a `.mrpack` (native/ page "From a file"): the window that asks for the
-// file, what the file says of itself, and its installation as a Prism instance. The work is mrpack.rs's; this keeps one
-// installation at a time and says how far it is, as java_setup.rs does for Java. Nothing here starts Prism, Java or
-// the game, and nothing runs unless a POST from the page's own origin asks for it.
-//
-//   POST /api/profiles/pick                -> {path} | {}   Windows' file dialog; {} when none is chosen
-//   POST /api/profiles/read    {path}      -> {name, version, game, loader, loaderVersion, mods: [{name, file}]}
-//                                             or 422 {error: "unreadable", why}
-//   POST /api/profiles/install {path}      -> {}   409 {error: "prism-running"} while Prism runs (it would write its own
-//                                             instances over ours), 409 {error: "busy"} while another installation runs
-//   GET  /api/profiles/install             -> {state: idle | installing | done | failed, ...}   `done` and `failed` stay
-//                                             until the next installation starts
-
 use std::{
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
@@ -27,27 +14,21 @@ use super::{Api, Failure, Reply, append_log};
 enum Job {
     Idle,
     Running { done: usize, total: usize, current: String },
-    // The instance made, by its folder's name and the name the person reads.
     Done { id: String, name: String },
-    // Why the installation failed, said until the next one starts.
     Failed(String),
 }
 
-// One installation for the whole program: the page asks it again by its state, so nothing else must know of it.
 static JOB: Mutex<Job> = Mutex::new(Job::Idle);
 
 fn lock() -> MutexGuard<'static, Job> {
     JOB.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-// The file the page names: a path as text, empty when it names none.
 fn path_of(body: &Value) -> Option<PathBuf> {
     body["path"].as_str().filter(|p| !p.is_empty()).map(PathBuf::from)
 }
 
 impl Api {
-    // Where the profiles go: Prism's `instances` folder. Alone, Prism need not be downloaded yet, so the folder is made
-    // when it is missing; beside a pack, it is the pack's Prism that says where.
     fn pack_instances(&self) -> Result<PathBuf, Failure> {
         let dir = if self.is_standalone() { Layout::new(&self.data).data_dir.join("instances") } else { self.prism_paths()?.data.join("instances") };
         std::fs::create_dir_all(&dir).map_err(|e| Failure::Internal(format!("The profiles' folder could not be made: {e}")))?;
@@ -128,7 +109,6 @@ impl Api {
     }
 }
 
-// The installation itself, on its own thread: the profile's id and name, or why not.
 fn run(instances: &Path, path: &Path, fetch: &Wire) -> Result<(String, String), String> {
     let info = mrpack::read_info(path).map_err(|e| e.to_string())?;
     let mut on = |p: &Progress| {
@@ -162,7 +142,6 @@ mod tests {
         bytes.iter().map(|b| format!("{b:02x}")).collect()
     }
 
-    // A small profile file: one mod to download and one settings file in the overrides.
     fn build(dir: &Path) -> PathBuf {
         let index = json!({
             "formatVersion": 1, "game": "minecraft", "versionId": "1.2.3", "name": "Example Pack",
@@ -240,13 +219,11 @@ mod tests {
         let _ = fs::remove_dir_all(&w.root);
     }
 
-    // The only test that installs: the installation is one for the whole program, so two would meet.
     #[test]
     fn a_profile_file_installs_under_prisms_data_and_the_profile_is_listed() {
         let w = World::new("install");
         let file = build(&w.root);
         w.net.when_get("https://cdn.modrinth.com/data/x/example-mod.jar", MOD);
-        // A Prism is there (as the set-up leaves it), so the profiles are read.
         fs::create_dir_all(w.api.data().join("prism")).unwrap();
         fs::write(w.api.data().join("prism").join("prismlauncher.exe"), b"").unwrap();
 
@@ -275,8 +252,6 @@ mod tests {
         let _ = fs::remove_dir_all(&w.root);
     }
 
-    // Reads a real profile file and installs it from the real network, into a scratch data folder:
-    //   OUTPOST_TRY_MRPACK=<the file> OUTPOST_TRY_DATA=<a scratch folder> cargo test --lib real_pack -- --ignored --nocapture
     #[test]
     #[ignore = "uses the network and a profile file named by OUTPOST_TRY_MRPACK"]
     fn real_pack_installs_into_a_scratch_folder() {

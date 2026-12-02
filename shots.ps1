@@ -1,36 +1,3 @@
-<#
-.SYNOPSIS
-Takes pictures of the launcher page without showing a window, so that a change can be looked at.
-
-.DESCRIPTION
-Starts the launcher program without its window (launcher --serve) on its own port, then drives a headless Chromium browser over the
-DevTools protocol: open a page, wait until the page says it is ready, save a PNG. The owner's
-launcher and its window are never touched.
-
-A page says it is ready by setting data-ready="1" on its root element, once everything it had to
-fetch is drawn. Taking the picture when the page loads is not enough: the data arrives after.
-
-It lives with the launcher it pictures and builds the page launcher (app) first when cargo finds it out of date.
-The world preview has its own capture script, in its own repository.
-
-.PARAMETER Repo
-The pack repository the launcher reads its profiles and folders from (passed as --repo). Without it the page
-still draws, with the errors a launcher without a pack shows.
-
-.PARAMETER Shots
-One hashtable per picture. Name is the file name. Path defaults to /. Size defaults to
-'1100,760'. Scheme is 'dark' or 'light'. Eval is JavaScript run once the page is ready. Wait is
-how long to let the page settle after that, in milliseconds. Stay keeps the page of the shot before
-instead of opening one. Until is a JavaScript condition to wait for before the picture.
-Scale is the pixel density (2 gives a picture twice as fine, for an illustration). Clip is a CSS
-selector: the picture holds that element only, with Pad pixels around it. Url opens any address
-instead of the launcher page, a local file included.
-@{ Name = 'launcher'; Scale = 2 }, @{ Name = 'light'; Scheme = 'light' }
-Without -Shots, the usual set is taken.
-
-.PARAMETER OutDir
-Where the pictures land. run\shots when omitted (not versioned).
-#>
 param(
     [hashtable[]]$Shots,
     [string]$OutDir,
@@ -39,7 +6,6 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Find-AppBrowser {
-    # A Chromium browser takes pictures of a page without a window (--headless). Brave first, then Edge.
     foreach ($name in 'brave.exe', 'msedge.exe') {
         foreach ($hive in 'HKCU:', 'HKLM:') {
             $key = "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$name"
@@ -67,7 +33,6 @@ if (-not $browserExe) { throw 'No Chromium browser found (Brave or Edge).' }
 
 $script:callId = 0
 function Send-Cdp($socket, [string]$method, $params = @{}) {
-    # One DevTools call: send it, then read messages until its own answer comes back.
     $script:callId++
     $mine = $script:callId
     $json = @{ id = $mine; method = $method; params = $params } | ConvertTo-Json -Depth 6 -Compress
@@ -85,7 +50,6 @@ function Send-Cdp($socket, [string]$method, $params = @{}) {
     }
 }
 
-# The launcher program without its window: the page and its answers on the port, the owner's window untouched.
 Push-Location (Join-Path $PSScriptRoot 'app')
 try {
     cargo build --release --quiet
@@ -94,7 +58,6 @@ try {
 $serveArgs = @('--serve', $Port)
 if ($Repo) { $serveArgs += @('--repo', "`"$Repo`"") }
 $server = Start-Process (Join-Path $PSScriptRoot 'app\target\release\launcher.exe') -PassThru -ArgumentList $serveArgs
-# Its own profile folder: the owner's browser, its tabs and its sign-ins stay out of it.
 $browser = Start-Process $browserExe -PassThru -ArgumentList '--headless=new', "--remote-debugging-port=$DebugPort",
     "--user-data-dir=`"$(Join-Path $RunDir 'capture-profile')`"", '--hide-scrollbars', '--enable-unsafe-swiftshader', 'about:blank'
 try {
@@ -121,7 +84,6 @@ try {
         $null = Send-Cdp $socket 'Emulation.setEmulatedMedia' @{ features = @(@{ name = 'prefers-color-scheme'; value = $scheme }) }
         $url = if ($shot.Url) { $shot.Url } else { "http://localhost:$Port$path" }
         if (-not $shot.Stay) { $null = Send-Cdp $socket 'Page.navigate' @{ url = $url } }
-        # Waits for the page to say it is drawn, or for Until.
         $ready = $false
         foreach ($try in 1..480) {
             Start-Sleep -Milliseconds 250

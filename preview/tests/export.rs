@@ -1,5 +1,3 @@
-//! Export: the 2D pictures of the whole map written to a folder of the runs' own, the section's last sheet, and
-//! the notice of where they went. Everything is written under target\tmp. Skipped (with a line) without the data.
 
 mod common;
 
@@ -25,7 +23,6 @@ fn decoded(file: &Path) -> mere_png::Decoded {
     mere_png::decode(&std::fs::read(file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))).expect("a PNG this crate wrote")
 }
 
-/// The runs of an export: no engine is needed.
 fn export_runs(root: &Path) -> Runs {
     Runs { engine_dir: None, ..runs(root, &[]) }
 }
@@ -55,7 +52,6 @@ fn e1_the_exported_picture_is_the_stage_content() {
     }
     assert_eq!(rig.app.state().said, text::EXPORTED);
 
-    // The picture of the notice: and the stage shows what the file holds, point for point.
     let rgba = rig.shot("export_done.png");
     let ids = rig.app.ids().clone();
     assert_eq!(ids.status_text, text::EXPORTED);
@@ -73,7 +69,6 @@ fn e1_the_exported_picture_is_the_stage_content() {
         let rx = ((seed >> 33) % side as u64) as i32;
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         let ry = ((seed >> 33) % side as u64) as i32;
-        // Away from the grid, the cross and the border, which lie over the picture.
         let near_line = |v: i32| (0..=8).any(|j| (v - (j as f32 * side / 8.0).round() as i32).abs() <= 1);
         let c = (side / 2.0).round() as i32;
         if near_line(rx) || near_line(ry) || (rx - c).abs() <= 9 && (ry - c).abs() <= 9 || rx < 1 || ry < 1 || rx > side as i32 - 2 || ry > side as i32 - 2 {
@@ -125,7 +120,6 @@ fn e3_the_section_is_exported_as_last_looked_at() {
     assert!(file.rgba.chunks(4).any(|p| p[3] == 0), "the sheet has transparent parts, which the file keeps");
 }
 
-/// A launcher that records the folder it was asked to show and starts nothing.
 struct Recorder(Arc<Mutex<Vec<PathBuf>>>);
 
 impl Launcher for Recorder {
@@ -161,8 +155,6 @@ fn e4_the_notice_opens_the_folder_and_closes() {
     assert_eq!(rig.app.state().steps, Steps::Empty);
 }
 
-/// E5: export.json holds what the page's does: the settings of the try, the pack, the figures, a list per
-/// exported view with the page's rows, the biomes the pack could place and did not, and no ores outside a cut.
 #[test]
 fn e5_the_data_file_holds_the_settings_and_the_figures() {
     let Some(world) = world() else { return };
@@ -196,7 +188,6 @@ fn e5_the_data_file_holds_the_settings_and_the_figures() {
     assert!(lists.get("structures").is_none(), "structures are not exported yet");
     assert!(text.ends_with("}\n") && text.contains("\n  \"seed\": "), "laid out as the page's two-space JSON");
 
-    // The notice's steps list ends with the data step, as the page's does.
     assert_eq!(rig.app.state().said, text::EXPORTED);
     println!("E5: {} bytes, {} biome rows", text.len(), biomes.len());
 }

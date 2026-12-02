@@ -1,12 +1,3 @@
-//! A profile's page (boards B1 to B3): its title line with Play at the right, then two parts, the game's settings (a fold:
-//! where the game opens, its version, Fabric, the memory bar, the Java arguments, the folder) and the mods (a section
-//! with "Update all" and "Add a mod" at the right of its head, and a line for each mod). Side by side up to the cap, one
-//! under the other in a narrow window (B2), where the game's settings start folded.
-//!
-//! The page asks the api for what Home does not hold (`GET /api/mods/<profile>`: game version, Fabric, mods) and sends
-//! its own changes; the build only records what was asked (`Ask`), and `act` sends it after the build. A mod that is
-//! removed is said at the top of the list with its Undo (B3), until another thing is done.
-
 use std::sync::OnceLock;
 
 use mere_app::{Cursor, Key};
@@ -24,20 +15,13 @@ use crate::model::{Details, ModLine, Open, memory_limit_gb};
 use crate::text;
 use preview::bar::icons;
 
-/// The page's width (boards B1 and B3: 140 to 1260 in a 1400 window), the server page's too.
 pub const WIDTH: f32 = 1120.0;
-/// The width of the labels' column (15 characters of the body, on the 4 px grid).
 pub const LABEL_W: f32 = 108.0;
-/// The memory bar's height: the bar (20), the gap (4) and its words (16).
 pub const BAR_H: f32 = 40.0;
-/// The grip of an end of the memory bar: 12 wide, 16 tall, on the bar's 20 px.
 const GRIP_W: f32 = 12.0;
 const GRIP_H: f32 = 16.0;
-/// The words under the bar keep this much between them.
 const WORDS_GAP: f32 = GAP;
-/// The keyboard and the pointer move an end by this much, in MB: half a gigabyte.
 pub const STEP_MB: i64 = 512;
-/// The least either end holds (memory.rs: a profile asks for 1 GB at the least).
 const MIN_MB: i64 = 1024;
 const WORD_SIZE: f32 = 11.0;
 const TRASH: &str = "M9 2h6v2h5v2H4V4h5zM5 8h2v12h10V8h2v14H5zm4 2h2v8H9zm4 0h2v8h-2z";
@@ -52,7 +36,6 @@ fn trash() -> &'static Icon {
     })
 }
 
-/// Which end of the memory bar is carried.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 enum End {
     Min,
@@ -60,7 +43,6 @@ enum End {
     Max,
 }
 
-/// What the build asked for.
 #[derive(Clone, Debug, PartialEq)]
 enum Ask {
     Save,
@@ -75,7 +57,6 @@ enum Ask {
     Link(String),
 }
 
-/// One line of the mods' list as it stood in the last build.
 #[derive(Clone, Debug)]
 pub struct LineIds {
     pub mod_id: String,
@@ -85,7 +66,6 @@ pub struct LineIds {
     pub remove: Id,
 }
 
-/// Where the parts of the page stood in the last build, for tests.
 #[derive(Clone, Debug)]
 pub struct Ids {
     pub play: Id,
@@ -107,40 +87,29 @@ impl Default for Ids {
     }
 }
 
-/// What the page keeps between frames.
 #[derive(Default)]
 pub struct State {
     pub ids: Ids,
-    /// The profile the page is about.
     id: String,
-    /// Whether the game's settings are open: until the user folds or opens them, open in a wide window and folded in a
-    /// narrow one (B2).
     game_open: Option<bool>,
     details: Option<Details>,
-    /// The options of "Opens on", with the open they stand for.
     options: Vec<(Open, String)>,
     open_on: usize,
     address: String,
     java: String,
     focus_address: bool,
-    /// The memory the bar holds, in MB (the api's unit), always a whole step of `STEP_MB`.
     min_mb: i64,
     max_mb: i64,
-    /// The amounts last sent, so that a drag that ends where it began sends nothing.
     saved_mb: (i64, i64),
     drag: Option<End>,
-    /// The end the keyboard moves: the one last carried, the maximum at first. Up and Down switch it.
     end: End,
-    /// What a field held when it got the keyboard (`left`).
     address_was: Option<String>,
     java_was: Option<String>,
-    /// The mod whose removal was asked, and the one just removed (the line "<name> removed." with its Undo).
     removing: Option<ModLine>,
     removed: Option<ModLine>,
     asks: Vec<Ask>,
 }
 
-/// The page is pushed: fills the form from the profile and asks for what it lists.
 pub fn open(home: &mut LauncherHome, id: &str) {
     let Some(p) = home.profiles.iter().find(|p| p.id == id).cloned() else { return };
     let mut options = vec![(Open::Menu, text::ON_MENU.to_string())];
@@ -164,7 +133,6 @@ pub fn open(home: &mut LauncherHome, id: &str) {
     home.send(Tag::Instance(id.to_string()), "GET", &format!("/api/mods/{id}"), None);
 }
 
-/// What the api answered to the page's requests.
 pub fn done(home: &mut LauncherHome, d: Done) {
     let ok = d.status == 200;
     match d.tag.clone() {
@@ -205,7 +173,6 @@ pub fn done(home: &mut LauncherHome, d: Done) {
             let st = &mut home.pages.profile;
             let removing = st.removing.take();
             if ok {
-                // Only a removal opens the line with its Undo; any other change, and the Undo itself, closes it.
                 st.removed = if kind == "remove" { removing } else { None };
                 let id = st.id.clone();
                 home.send(Tag::Instance(id.clone()), "GET", &format!("/api/mods/{id}"), None);
@@ -226,14 +193,12 @@ pub fn done(home: &mut LauncherHome, d: Done) {
     }
 }
 
-/// Sends what the last build asked. True when something was.
 pub fn act(home: &mut LauncherHome) -> bool {
     let asks = std::mem::take(&mut home.pages.profile.asks);
     if asks.is_empty() {
         return false;
     }
     let id = home.pages.profile.id.clone();
-    // The same thing asked twice in one build is asked once.
     let mut seen: Vec<Ask> = Vec::new();
     for ask in asks {
         if seen.contains(&ask) {
@@ -264,7 +229,6 @@ pub fn act(home: &mut LauncherHome) -> bool {
     true
 }
 
-/// `save`: a server without its address is not a choice yet, so nothing is sent.
 fn save(home: &mut LauncherHome) {
     let st = &mut home.pages.profile;
     let Some((open, _)) = st.options.get(st.open_on).cloned() else { return };
@@ -336,7 +300,6 @@ pub fn build(home: &mut LauncherHome, ui: &mut Ui) {
     }
 }
 
-/// A line of the game's settings: its label in the labels' column, then what it holds.
 fn row(ui: &mut Ui, key: &str, label: &str, body: impl FnOnce(&mut Ui)) {
     let grid = Style {
         display: Display::Grid,
@@ -352,7 +315,6 @@ fn row(ui: &mut Ui, key: &str, label: &str, body: impl FnOnce(&mut Ui)) {
     });
 }
 
-/// What takes the room of a row that a control fills.
 fn fill() -> Style {
     Style { grow: 1.0, min_w: Dim::Px(0.0), ..Style::default() }
 }
@@ -397,7 +359,6 @@ fn opens_on(home: &mut LauncherHome, ui: &mut Ui, locked: bool) {
     st.open_on = at;
     let is_server = matches!(st.options.get(at), Some((Open::Server(_), _)));
     if changed {
-        // Choosing a server without an address puts the keyboard in its field.
         if is_server && st.address.trim().is_empty() {
             st.focus_address = true;
         }
@@ -422,8 +383,6 @@ fn opens_on(home: &mut LauncherHome, ui: &mut Ui, locked: bool) {
     }
 }
 
-/// The game version: its choice is shown, not offered yet. A change has to list first the mods that have no version for the
-/// new one (play-a-profile.md), and that step is not drawn: until it is, the select does not open.
 fn game_version(home: &mut LauncherHome, ui: &mut Ui) {
     let details = home.pages.profile.details.clone().unwrap_or_default();
     let mut versions = details.game_versions.clone();
@@ -496,12 +455,10 @@ fn java_and_folder(home: &mut LauncherHome, ui: &mut Ui, locked: bool, dir: &str
     }
 }
 
-/// An amount of memory held to a whole step of `STEP_MB`.
 fn snap(mb: i64) -> i64 {
     (mb as f64 / STEP_MB as f64).round() as i64 * STEP_MB
 }
 
-/// Where the words under the bar start (x, from the bar's left) and what they say; None for a word left out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Words {
     pub min: (f32, String),
@@ -510,17 +467,10 @@ pub struct Words {
     pub total: Option<(f32, String)>,
 }
 
-/// The words under a bar `w` long, whose ends stand at `min_x` and `max_x` and whose used part starts at `used_x`
-/// (None when the PC's use is not known). No two words ever overlap, at any amount and any width: the ends' words come
-/// first and keep each other clear (the minimum's slides left of its grip, then the maximum's right of it), then the
-/// whole at the bar's end, then the PC's use where the hatching starts. When they cannot all stand, the least needed
-/// goes first: the PC's use, then the unit of the minimum, then the whole's, then the words "min" and "max".
 pub fn memory_words(w: f32, min_mb: i64, max_mb: i64, total_gb: i64, min_x: f32, max_x: f32, used_x: Option<f32>) -> Words {
     let width = |s: &str| text_width(s, WORD_SIZE);
     let total_s = text::memory_total(total_gb);
     let total_w = width(&total_s);
-    // From the fullest reading to the barest; the first that fits is the one shown. (the whole's word, the minimum's
-    // unit, the words "min" and "max")
     let forms: [(bool, bool, bool); 5] = [(true, true, true), (true, false, true), (false, true, true), (false, false, true), (false, false, false)];
     let mut last = None;
     for (level, &(with_total, with_unit, with_words)) in forms.iter().enumerate() {
@@ -529,12 +479,10 @@ pub fn memory_words(w: f32, min_mb: i64, max_mb: i64, total_gb: i64, min_x: f32,
         let right = if with_total { w - total_w - WORDS_GAP } else { w };
         let mut max_at = (max_x - 4.0).max(0.0);
         let mut min_at = (min_x - 12.0).max(0.0);
-        // The minimum's word slides left to stay clear of the maximum's; at the bar's start the maximum's goes right.
         if min_at + min_w + WORDS_GAP > max_at {
             min_at = (max_at - WORDS_GAP - min_w).max(0.0);
             max_at = max_at.max(min_at + min_w + WORDS_GAP);
         }
-        // Near the bar's end the maximum's word slides left, and the minimum's with it.
         if max_at + max_w > right {
             max_at = right - max_w;
             min_at = min_at.min(max_at - WORDS_GAP - min_w);
@@ -555,18 +503,12 @@ pub fn memory_words(w: f32, min_mb: i64, max_mb: i64, total_gb: i64, min_x: f32,
         }
         return words;
     }
-    // Nothing stands clear: the bar is narrower than two bare amounts. The maximum's alone is the one kept.
     let mut words = last.unwrap_or(Words { min: (0.0, String::new()), max: (0.0, String::new()), used: None, total: None });
     words.min.1.clear();
     words.max.0 = 0.0;
     words
 }
 
-/// The memory bar (B1): as long as the PC's memory, the part the PC uses now hatched at its right end, and over the
-/// bar the profile's minimum and maximum, each an end the user carries in half gigabytes. The maximum never reaches into
-/// the hatched part. Under it, the words (`memory_words`): each end's amount, what the PC uses, the whole. The bar takes
-/// the keyboard like a field: Left and Right move the end it holds by `STEP_MB`, Home and End take it to its least and
-/// its most, Up and Down switch the end.
 fn memory_bar(home: &mut LauncherHome, ui: &mut Ui, machine_mb: i64, used_mb: i64, locked: bool) {
     let total_gb = ((machine_mb as f64 / 1024.0).round() as i64).max(1);
     let total_mb = total_gb * 1024;
@@ -577,7 +519,6 @@ fn memory_bar(home: &mut LauncherHome, ui: &mut Ui, machine_mb: i64, used_mb: i6
         let t = *ui.theme();
         let off = |c| t.disabled_if(c, locked);
         let w = resp.rect.map_or(0.0, |r| r.w);
-        // An end holds from 1 GB to the maximum's limit; the minimum stops where the maximum is.
         let place = |st: &mut State, end: End, mb: i64| match end {
             End::Min => st.min_mb = snap(mb).clamp(MIN_MB, st.max_mb),
             End::Max => st.max_mb = snap(mb).clamp(st.min_mb, limit_mb.max(st.min_mb)),
@@ -586,7 +527,6 @@ fn memory_bar(home: &mut LauncherHome, ui: &mut Ui, machine_mb: i64, used_mb: i6
             let pointer = ui.pointer();
             let value = |p: Vec2| ((p.x - rect.x) / rect.w.max(1.0) * total_mb as f32) as i64;
             if let (true, Some(p)) = (resp.pressed, pointer) {
-                // A press on the bar itself (not on its words) takes the nearer end; on a tie, the one the press is on the side of.
                 if p.y - rect.y < GRIP_H + 4.0 {
                     let v = value(p);
                     let (to_min, to_max) = ((v - st.min_mb).abs(), (v - st.max_mb).abs());
@@ -604,7 +544,6 @@ fn memory_bar(home: &mut LauncherHome, ui: &mut Ui, machine_mb: i64, used_mb: i6
                 ui.want_cursor(Cursor::ResizeEW);
             }
         }
-        // The keyboard: each key that moves an end is saved at once, as a drag is when it is let go.
         for (key, _) in &keys.keys {
             let end = st.end;
             let at = if end == End::Min { st.min_mb } else { st.max_mb };
@@ -623,7 +562,6 @@ fn memory_bar(home: &mut LauncherHome, ui: &mut Ui, machine_mb: i64, used_mb: i6
         let at = |mb: i64| mb as f32 / total_mb as f32 * w;
         let (min_x, max_x) = (at(st.min_mb), at(st.max_mb));
         let mut cmds = vec![Cmd::Fill { rect: Rect::new(0.0, 8.0, w, 4.0), color: off(t.line) }];
-        // The part the PC uses: faint diagonal stripes, from where the free memory ends to the bar's end.
         let used_x = free * w;
         if used_mb > 0 && used_x < w {
             cmds.push(Cmd::PushClip { rect: Rect::new(used_x, 4.0, w - used_x, 12.0) });
@@ -640,12 +578,10 @@ fn memory_bar(home: &mut LauncherHome, ui: &mut Ui, machine_mb: i64, used_mb: i6
         cmds.push(Cmd::Frame { rect: grip(min_x), width_px: 1.0, color: off(t.text) });
         cmds.push(Cmd::Fill { rect: grip(max_x), color: off(t.fill) });
         if keys.focused {
-            // The kit's ring around the bar, and a second around the end the keys move.
             cmds.push(ui.focus_ring(Rect::new(0.0, 0.0, w, GRIP_H + 4.0)));
             let g = grip(if st.end == End::Min { min_x } else { max_x });
             cmds.push(ui.focus_ring(Rect::new(g.x - 2.0, g.y - 2.0, g.w + 4.0, g.h + 4.0)));
         }
-        // The words: 11 px, under the bar, none over another.
         let word = |x: f32, s: &str, color| Cmd::Text { at: Vec2::new(x, 25.0), text: s.to_string(), size: WORD_SIZE, color: off(color), weight: Weight::Regular };
         let words = memory_words(w, st.min_mb, st.max_mb, total_gb, min_x, max_x, (used_mb > 0 && used_x < w).then_some(used_x));
         cmds.push(word(words.min.0, &words.min.1, t.text));
@@ -676,7 +612,6 @@ fn mods_part(home: &mut LauncherHome, ui: &mut Ui) {
         "mods",
         &text::mods_section(details.mods.len()),
         |ui| {
-            // "Update all" is for when several have a newer version: one has its own Update.
             if updates >= 2 {
                 all = Some(ui.action_with("updateAll", &text::update_all(updates), ActionLook::Underlined, ActionOpts { disabled: locked, ..ActionOpts::default() }));
             }
@@ -745,7 +680,6 @@ fn mods_part(home: &mut LauncherHome, ui: &mut Ui) {
 mod tests {
     use super::*;
 
-    /// Every word the layout returns, with its start and end.
     fn spans(words: &Words) -> Vec<(f32, f32)> {
         let w = |s: &str| text_width(s, WORD_SIZE);
         let mut v = vec![(words.min.0, words.min.0 + w(&words.min.1)), (words.max.0, words.max.0 + w(&words.max.1))];
@@ -760,8 +694,6 @@ mod tests {
         v
     }
 
-    /// At every width from a narrow bar to a wide one, every PC from 4 to 128 GB, every pair of ends (in half gigabytes)
-    /// and every use, no word overlaps another or leaves the bar.
     #[test]
     fn the_words_never_overlap_at_any_amount_or_width() {
         for w in (160..=900).step_by(20) {
@@ -784,7 +716,6 @@ mod tests {
         }
     }
 
-    /// The board's bar keeps its reading: the ends' words, the PC's use at its hatching, the whole at the end.
     #[test]
     fn the_boards_words_keep_their_reading() {
         let w = 420.0;

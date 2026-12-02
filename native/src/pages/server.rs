@@ -1,10 +1,3 @@
-//! A server's page (board C1): its name with the Start action at the right, the Minecraft EULA to accept before the first
-//! start, and what the server was made from (profile, world, folder). Once the EULA is accepted the page goes on with the
-//! settings Home used to open in place (`server_form`), until their screen replaces them.
-//!
-//! The page asks the api and nothing else: Accept is a request to the api, which writes the line in the server's
-//! `eula.txt` when the person presses it; the link goes to the api too, which opens it in the browser.
-
 use mere_math::Vec2;
 use mere_layout::{Align, Dim, Display, Edges, Style, Track, Tracks};
 use mere_ui::tokens::{CONTROL, GAP, GAP_TIGHT, GAP_WIDE, SPACE_24, SPACE_32};
@@ -15,13 +8,10 @@ use crate::model::{MadeFrom, folder_tail};
 use crate::text;
 use preview::bar::icons;
 
-/// The page's width: two columns of a half each.
 pub const WIDTH: f32 = 1120.0;
 
-/// The width of the label column of the made-from rows, in characters of the body (board C1: 15ch).
 const LABEL_CHARS: usize = 15;
 
-/// What the page keeps between frames: whether its section is open, and where its parts stood in the last build.
 pub struct State {
     pub made_open: bool,
     pub start: Id,
@@ -39,8 +29,6 @@ impl Default for State {
     }
 }
 
-/// One line of the made-from section: its label in a column of a fixed width, then what it says, `GAP_WIDE` between the
-/// parts of that.
 fn fact(ui: &mut Ui, key: &str, label: &str, label_w: f32, value: impl FnOnce(&mut Ui)) {
     let row = Style {
         display: Display::Grid,
@@ -56,7 +44,6 @@ fn fact(ui: &mut Ui, key: &str, label: &str, label_w: f32, value: impl FnOnce(&m
     });
 }
 
-/// The sentence of the EULA with its link, and Accept facing it.
 fn eula_line(ui: &mut Ui, st: &mut State, wants: &mut Vec<Want>) {
     let row = Style { align_items: Align::Center, gap: Vec2::new(SPACE_24, 0.0), pad: Edges::new(GAP_TIGHT, 0.0, SPACE_32, 0.0), ..Style::default() };
     ui.node("eula", row, |ui| {
@@ -79,7 +66,6 @@ fn eula_line(ui: &mut Ui, st: &mut State, wants: &mut Vec<Want>) {
     });
 }
 
-/// MADE FROM: the profile (a link to its page), the world and the folder (with Open). Folds, as a section with no action does.
 fn made_from(ui: &mut Ui, st: &mut State, wants: &mut Vec<Want>, made: &MadeFrom, profile: &str, dir: &str) {
     let label_w = TextLook::body(Tone::Muted).width(&"0".repeat(LABEL_CHARS));
     let mut open = st.made_open;
@@ -125,7 +111,6 @@ pub fn build(home: &mut LauncherHome, ui: &mut Ui) {
     let server = home.server_data().cloned();
     let title = server.as_ref().map(|s| s.name.as_str()).filter(|n| !n.is_empty()).unwrap_or(text::SERVER_NAME).to_string();
     let (loaded, eula) = (server.is_some(), server.as_ref().is_some_and(|s| s.eula));
-    // Start waits for the EULA, and for a start or a stop that is not over.
     let off = !eula || home.server_working();
     let profile = server.as_ref().and_then(|s| s.made.as_ref()).map(|m| home.profile_label(&m.profile)).unwrap_or_default();
     let mut start = None;
@@ -145,7 +130,6 @@ pub fn build(home: &mut LauncherHome, ui: &mut Ui) {
                         made_from(ui, &mut st, &mut wants, made, &profile, &s.dir);
                     }
                 }
-                // Before the first start there is nothing to set yet: only what the api last said of the server.
                 if eula {
                     home.server_form(ui);
                 } else if home.notes().1 != text::FIRST_START {

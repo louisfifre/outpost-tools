@@ -1,19 +1,13 @@
-//! The form's values as last typed, kept in `<runs>/draft.json` so that a value typed and not yet generated is still
-//! there at the next start. Without it the form opens on the last run's values and what was typed since is lost.
-
 use std::path::Path;
 
 use crate::json::Json;
 use crate::settings::SETTINGS;
 
-/// The values as one JSON object, a number per key (a switch is 1 or 0), as `run.json` holds them.
 pub fn to_text(values: &[f64; 43]) -> String {
     let fields: Vec<String> = SETTINGS.iter().zip(values).map(|(s, v)| format!("\"{}\":{}", s.key, if *v == 0.0 { 0.0 } else { *v })).collect();
     format!("{{{}}}", fields.join(","))
 }
 
-/// What `to_text` wrote. A key the file lacks (a setting added since) takes `or`'s value; a file that is not an
-/// object of numbers reads None.
 pub fn from_text(text: &str, or: &[f64; 43]) -> Option<[f64; 43]> {
     let data = Json::parse(text).ok()?;
     if !matches!(data, Json::Obj(_)) {

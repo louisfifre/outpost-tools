@@ -1,15 +1,3 @@
-//! The page that adds a profile from a profile file (.mrpack), under Home's Profiles > From a file. Windows' own file
-//! window asks for the file; the page then shows what the file says (its name, its version, its game version and Fabric,
-//! its mods), installs it on Add while it says what downloads and how far, and closes on Home, which then lists the new
-//! profile.
-//!
-//! What the page asks of the api (the real one answers in `app/src/api/pack_file.rs`, the fake in `fake.rs`).
-//!   POST /api/profiles/pick                -> {path} | {}   {} when no file was chosen: the page closes
-//!   POST /api/profiles/read {path}         -> {name, version, game, loader, loaderVersion, mods: [{name, file}]}
-//!                                             or 422 {error: "unreadable", why}
-//!   POST /api/profiles/install {path}      -> {}   409 {error: "prism-running"} while Prism runs
-//!   GET  /api/profiles/install             -> {state: idle | installing | done | failed, done, total, current, id, error}
-
 use mere_math::Vec2;
 use mere_layout::{Align, Dim, Style};
 use mere_ui::tokens::GAP_WIDE;
@@ -22,12 +10,9 @@ use crate::text;
 
 use super::Page;
 
-/// The page's width.
 pub const WIDTH: f32 = 560.0;
-/// How often the installation's state is asked while it runs.
 const FAST: f64 = 0.5;
 
-/// What a profile file says of itself, as the page keeps it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pack {
     pub path: String,
@@ -41,7 +26,6 @@ pub struct Pack {
 impl Pack {
     fn parse(path: &str, body: &Value) -> Pack {
         let word = |key: &str| body[key].as_str().filter(|w| !w.is_empty()).map(str::to_string);
-        // The api names the loader in lower case ("fabric"); the page says it as a name.
         let loader = word("loader").map(|l| {
             let mut letters = l.chars();
             letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or(l)
@@ -51,39 +35,25 @@ impl Pack {
     }
 }
 
-/// Where the page stands.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum Stage {
-    /// Not shown.
     #[default]
     Idle,
-    /// Windows' file window is open.
     Picking,
-    /// The api reads the chosen file.
     Reading,
-    /// The file is read: its content, with Add.
     Read(Pack),
-    /// The file is not a profile file.
     Unreadable,
-    /// The profile installs: files done of files in all, and the one being fetched.
     Installing { done: usize, total: usize, current: String },
-    /// The installation failed, with the api's reason.
     Failed(String),
 }
 
-/// What the page keeps between frames.
 #[derive(Default)]
 pub struct State {
     pub stage: Stage,
-    /// The file chosen, as the api gave its path.
     path: String,
-    /// One sentence in the warning tone over Add: why the last press did nothing.
     note: String,
-    /// The poll's clock at the last call.
     now: f64,
-    /// When the installation's state is asked again.
     next: f64,
-    /// A state request is asked and not answered.
     asked: bool,
 }
 
@@ -91,7 +61,6 @@ fn said(d: &Done) -> String {
     d.body["error"].as_str().map(String::from).unwrap_or_else(|| text::FAILED.to_string())
 }
 
-/// The page is pushed: a clean state, and Windows' file window asked for.
 pub fn opened(home: &mut LauncherHome) {
     home.pages.from_file = State::default();
     pick(home);
@@ -103,7 +72,6 @@ fn pick(home: &mut LauncherHome) {
     home.send(Tag::PackPick, "POST", "/api/profiles/pick", None);
 }
 
-/// Asks for the installation's state when it is due, while the page installs. True when it asked.
 pub(crate) fn poll(home: &mut LauncherHome, now: f64) -> bool {
     home.pages.from_file.now = now;
     let s = &home.pages.from_file;
@@ -115,18 +83,15 @@ pub(crate) fn poll(home: &mut LauncherHome, now: f64) -> bool {
     true
 }
 
-/// When the page next asks, on the poll's clock; None when it has nothing to ask.
 pub(crate) fn due(home: &LauncherHome) -> Option<f64> {
     let s = &home.pages.from_file;
     (home.page() == Some(&Page::FromFile) && matches!(s.stage, Stage::Installing { .. }) && !s.asked).then_some(s.next)
 }
 
-/// What the api answered to the page's requests.
 pub(crate) fn done(home: &mut LauncherHome, d: Done) {
     let s = &mut home.pages.from_file;
     match d.tag {
         Tag::PackPick => {
-            // The page was left while the file window was open: nothing is read.
             if s.stage != Stage::Picking {
                 return;
             }
@@ -146,7 +111,6 @@ pub(crate) fn done(home: &mut LauncherHome, d: Done) {
                 return;
             }
             s.stage = match d.status {
-                // The answer does not repeat the path: it is the one chosen, kept with the pack for Add.
                 200 => Stage::Read(Pack::parse(&s.path, &d.body)),
                 422 => Stage::Unreadable,
                 _ => Stage::Failed(said(&d)),
@@ -178,7 +142,6 @@ pub(crate) fn done(home: &mut LauncherHome, d: Done) {
                         current: b["current"].as_str().unwrap_or_default().to_string(),
                     };
                 }
-                // Home asks the profiles again as the page closes: the new profile's line is there.
                 Some("done") => {
                     if home.page() == Some(&Page::FromFile) {
                         home.back();
@@ -217,7 +180,6 @@ pub fn build(home: &mut LauncherHome, ui: &mut Ui) {
     });
 }
 
-/// The file's content: its name, what it says of itself, its mods one to a line, then Add and Choose another file.
 fn read(home: &mut LauncherHome, ui: &mut Ui, pack: &Pack) {
     ui.text(&pack.name, TextLook::heading());
     ui.paragraph(&text::pack_about(pack.version.as_deref(), pack.game.as_deref(), pack.loader.as_deref()), TextLook::body(Tone::Muted));
@@ -245,7 +207,6 @@ fn read(home: &mut LauncherHome, ui: &mut Ui, pack: &Pack) {
     }
 }
 
-/// The download's bar, as wide as the column, with the file being fetched under it.
 fn installing(ui: &mut Ui, done: usize, total: usize, current: &str) {
     ui.paragraph(text::PACK_DOWNLOADING, TextLook::body(Tone::Text));
     let share = if total == 0 { 0.0 } else { (done as f32 / total as f32).clamp(0.0, 1.0) };

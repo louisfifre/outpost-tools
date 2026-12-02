@@ -1,5 +1,3 @@
-//! The profile page (boards B1 to B3): drawn from the fake api, its pictures to `target/tmp`, and what each part asks.
-
 mod common;
 
 use std::sync::Arc;
@@ -12,7 +10,6 @@ use mere_draw::Cmd;
 use mere_math::Vec2;
 use serde_json::{Value, json};
 
-/// The board's PC: 16 GB with a third used, and Exploration at 2 to 6 GB.
 fn board_pc() -> Arc<FakeApi> {
     let api = Arc::new(fixture());
     let mut v = api_get(&api, "/api/profiles");
@@ -20,7 +17,6 @@ fn board_pc() -> Arc<FakeApi> {
     v["usedMb"] = json!(5222);
     v["profiles"][1]["minMemoryMb"] = json!(2048);
     api.set_get("/api/profiles", v);
-    // The bar shows the account's face before its name (the boards).
     outpost_tools::fake::with_accounts(&api);
     api
 }
@@ -28,7 +24,6 @@ fn board_pc() -> Arc<FakeApi> {
 fn page(w: u32, h: u32) -> Rig {
     let mut rig = Rig::with_api(board_pc(), w, h, true, true);
     open_profile(&mut rig, "exploration");
-    // The page's own request is answered at once by the inline bridge; one frame draws it.
     rig.frame();
     rig
 }
@@ -37,7 +32,6 @@ fn ids(rig: &Rig) -> outpost_tools::pages::profile::Ids {
     rig.home().pages.profile.ids.clone()
 }
 
-/// Presses the bar at `from` gigabytes, carries to `to`, releases.
 fn drag(rig: &mut Rig, from: f32, to: f32) {
     let (from, to) = (at_gb(rig, from), at_gb(rig, to));
     rig.app.event(Event::PointerMoved { pos: from });
@@ -49,7 +43,6 @@ fn drag(rig: &mut Rig, from: f32, to: f32) {
     rig.frame();
 }
 
-/// Where an amount stands on the memory bar, in the window's pixels (the bar is as long as the PC's 16 GB).
 fn at_gb(rig: &Rig, gb: f32) -> Vec2 {
     let r = rig.rect(ids(rig).memory);
     Vec2::new(r.x + gb / 16.0 * r.w, r.y + 10.0)
@@ -63,12 +56,10 @@ fn said(rig: &Rig) -> Vec<String> {
     rig.texts().iter().map(|t| t.1.clone()).collect()
 }
 
-/// The words are drawn: whole, or letter by letter as a heading's letter spacing draws them.
 fn has(rig: &Rig, words: &str) -> bool {
     rig.says(words) || said(rig).concat().contains(words)
 }
 
-/// B1: the page at 1400: Play at the right of the title, the game's settings and the mods side by side.
 #[test]
 fn b1_the_profile_page() {
     let mut rig = page(1400, 940);
@@ -85,12 +76,10 @@ fn b1_the_profile_page() {
     assert!(mods.x > game.x + game.w - 1.0 && (mods.y - game.y).abs() < 8.0, "two columns, side by side");
     assert!(play.x + play.w > mods.x + mods.w - 1.0 && play.y < mods.y, "Play at the right of the title line");
     assert_eq!(i.lines.len(), 14);
-    // The slots keep their columns: every trash on one line.
     let trash: Vec<f32> = i.lines.iter().map(|l| rig.rect(l.remove).x).collect();
     assert!(trash.iter().all(|x| (x - trash[0]).abs() < 0.01));
 }
 
-/// B2: a small window stacks the parts, and the game's settings start folded; a press opens them.
 #[test]
 fn b2_the_small_window() {
     let mut rig = page(800, 600);
@@ -105,13 +94,11 @@ fn b2_the_small_window() {
     rig.write("profile_b2_open_800.png");
 }
 
-/// B3: a removed mod is said at the top of the list with its Undo; the Undo puts it back.
 #[test]
 fn b3_remove_and_undo() {
     let mut rig = page(1400, 940);
     let sodium = ids(&rig).lines[0].clone();
     assert_eq!(sodium.mod_id, "sodium");
-    // The api's list after the removal.
     let mut after = outpost_tools::fake::exploration_mods();
     after["mods"].as_array_mut().unwrap().remove(0);
     rig.api.set_get("/api/mods/exploration", after);
@@ -127,7 +114,6 @@ fn b3_remove_and_undo() {
     assert!(!rig.says("Sodium removed.") && has(&rig, "MODS \u{b7} 14"), "the line closes when the mod is back");
 }
 
-/// The updates: one mod's, all of them, Fabric's; a mod's name opens its page; Add a mod pushes its page.
 #[test]
 fn b4_updates_links_and_add() {
     let mut rig = page(1400, 940);
@@ -148,7 +134,6 @@ fn b4_updates_links_and_add() {
     assert_eq!(rig.home().page(), Some(&Page::AddMod("exploration".into())));
 }
 
-/// Update all is for several: one newer version alone has its own Update.
 #[test]
 fn b5_update_all_waits_for_several() {
     let api = board_pc();
@@ -163,12 +148,10 @@ fn b5_update_all_waits_for_several() {
     assert!(has(&rig, "MODS \u{b7} 14") && !rig.says("Update all (1)") && ids(&rig).update_all == mere_ui::Id::ROOT);
 }
 
-/// Play sits on the title line and starts the profile.
 #[test]
 fn b6_play() {
     let mut rig = page(1400, 940);
     let play = ids(&rig).play;
-    // B1: the icon, then the word, inside the one filled box.
     let (r, word) = (rig.rect(play), rig.texts().into_iter().find(|t| t.1 == "Play").expect("the word is drawn").0);
     let icon = rig.app.list().cmds.iter().find_map(|c| if let Cmd::Shape { rect, .. } = c { Some(*rect).filter(|s| r.contains(Vec2::new(s.x + 1.0, s.y + 1.0))) } else { None }).expect("the play icon is in the action");
     assert!(icon.x + icon.w < word.x && word.x + 20.0 < r.x + r.w, "the icon stands before the word, both inside the box");
@@ -177,7 +160,6 @@ fn b6_play() {
     assert_eq!(rig.api.count("POST", "/api/launch/exploration"), 1);
 }
 
-/// On a PC with 32 GB the grips of 2 and 6 GB are close: their words stand side by side, never over each other.
 #[test]
 fn m2_the_words_of_a_big_pc_keep_clear() {
     let api = board_pc();
@@ -193,8 +175,6 @@ fn m2_the_words_of_a_big_pc_keep_clear() {
     rig.write("profile_m2_32gb_1400.png");
 }
 
-/// The memory bar: either end is carried in whole gigabytes and saved when let go; the maximum stops where the PC's
-/// own use begins, the minimum never passes the maximum.
 #[test]
 fn m1_the_memory_bar() {
     let mut rig = page(1400, 940);
@@ -202,23 +182,19 @@ fn m1_the_memory_bar() {
     assert_eq!(saved(&rig)["memoryMb"], json!(8 * 1024));
     assert_eq!(saved(&rig)["minMemoryMb"], json!(2 * 1024));
     assert!(rig.says("max 8 GB") && rig.says("min 2 GB"));
-    // Past the grey part: held at the 10 whole gigabytes the PC leaves free.
     drag(&mut rig, 8.0, 15.0);
     assert_eq!(saved(&rig)["memoryMb"], json!(10 * 1024));
-    // The minimum is carried too, and held under the maximum.
     drag(&mut rig, 2.0, 4.0);
     assert_eq!(saved(&rig)["minMemoryMb"], json!(4 * 1024));
     drag(&mut rig, 4.0, 14.0);
     assert_eq!(saved(&rig)["minMemoryMb"], json!(10 * 1024));
     assert!(rig.says("min 10 GB") && rig.says("max 10 GB"));
     rig.write("profile_memory_1400.png");
-    // A press that moves nothing sends nothing.
     let asked = rig.api.count("POST", "/api/settings/exploration");
     drag(&mut rig, 10.0, 10.0);
     assert_eq!(rig.api.count("POST", "/api/settings/exploration"), asked);
 }
 
-/// Minecraft running: the bar, the mods' changes and Update all take nothing.
 #[test]
 fn l1_locked() {
     let api = board_pc();
@@ -240,7 +216,6 @@ fn l1_locked() {
     rig.write("profile_locked_1400.png");
 }
 
-/// A profile with no Fabric says so and offers to install it.
 #[test]
 fn f1_no_fabric() {
     let mut rig = Rig::with_api(board_pc(), 1400, 940, true, true);
@@ -249,7 +224,6 @@ fn f1_no_fabric() {
     assert!(rig.says("not installed") && rig.says("Install") && has(&rig, "MODS \u{b7} 0"));
 }
 
-/// Where the bar's own words stand, in the window's pixels with their widths: only what is drawn under the bar.
 fn bar_words(rig: &Rig) -> Vec<(f32, f32, String)> {
     let r = rig.rect(ids(rig).memory);
     rig.texts().into_iter().filter(|(at, _, _)| at.y >= r.y + 20.0 && at.y <= r.y + r.h && at.x >= r.x - 1.0 && at.x <= r.x + r.w).map(|(at, t, _)| (at.x, at.x + mere_ui::text_width(&t, 11.0), t)).collect()
@@ -268,13 +242,11 @@ fn assert_clear(rig: &Rig, what: &str) {
     }
 }
 
-/// The words under the bar never overlap, at any amount and at every width of the window.
 #[test]
 fn m3_the_words_never_overlap() {
     for width in [1400u32, 1000, 760, 600] {
         let mut rig = page(width, 940);
         if rig.home().pages.profile.ids.memory == mere_ui::Id::ROOT {
-            // A narrow window starts the game's settings folded.
             let game = ids(&rig).game;
             rig.click(game);
         }
@@ -290,7 +262,6 @@ fn m3_the_words_never_overlap() {
     }
 }
 
-/// The sizes are read in gigabytes with one decimal at most: half gigabytes show their half, whole ones show no decimal.
 #[test]
 fn m4_sizes_read_in_gigabytes_with_one_decimal() {
     assert_eq!(outpost_tools::text::gb(2048), "2");
@@ -305,17 +276,13 @@ fn m4_sizes_read_in_gigabytes_with_one_decimal() {
     assert_eq!(saved(&rig)["memoryMb"], json!(6656));
 }
 
-/// The bar takes the keyboard: a press or Tab focuses it, Left and Right move the end it holds by half a gigabyte,
-/// Home and End take it to its least and most, Up and Down switch the end; the kit's ring shows the focus.
 #[test]
 fn m5_the_bar_takes_the_keyboard() {
     let mut rig = page(1400, 940);
     let ring = |rig: &Rig| rig.app.list().cmds.iter().filter(|c| matches!(c, Cmd::Frame { color, .. } if *color == rig.theme.text)).count();
     let before = ring(&rig);
-    // Keys reach nothing before the bar has the focus.
     rig.key(Key::Right);
     assert_eq!(rig.api.count("POST", "/api/settings/exploration"), 0);
-    // A press on the maximum's grip, then let go where it was: the bar is focused and nothing is saved.
     drag(&mut rig, 6.0, 6.0);
     assert_eq!(rig.api.count("POST", "/api/settings/exploration"), 0);
     assert!(ring(&rig) > before, "the ring is drawn around the focused bar");
@@ -330,7 +297,6 @@ fn m5_the_bar_takes_the_keyboard() {
     assert_eq!(saved(&rig)["memoryMb"], json!(10 * 1024), "the most is what the PC leaves free");
     rig.key(Key::Home);
     assert_eq!(saved(&rig)["memoryMb"], json!(2048), "the maximum stops at the minimum");
-    // Down switches to the minimum, which then moves.
     rig.key(Key::Down);
     rig.key(Key::Right);
     assert_eq!(saved(&rig)["minMemoryMb"], json!(2048), "held under the maximum");
@@ -346,7 +312,6 @@ fn m5_the_bar_takes_the_keyboard() {
     assert_eq!(saved(&rig)["minMemoryMb"], saved(&rig)["memoryMb"]);
 }
 
-/// Tab reaches the bar, and a locked page takes no focus on it.
 #[test]
 fn m6_tab_reaches_the_bar_and_a_locked_bar_takes_none() {
     let mut rig = page(1400, 940);

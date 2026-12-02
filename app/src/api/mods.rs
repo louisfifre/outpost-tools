@@ -1,31 +1,3 @@
-// The mods of a profile: what the profile's page (game version, Fabric, the mods and their newer versions, remove and
-// undo, update, update all) and the page that adds a mod (search, add with what it needs, a file, a link) ask. A
-// profile is a Prism instance: its game version and Fabric are in `mmc-pack.json` (instance.rs), its mods are the
-// jars of its game folder's `mods` (a link followed, profiles.rs), and Modrinth names them by the SHA-1 of the file
-// (modrinth.rs). Everything outside the process (Modrinth, Fabric's list, the browser, the file dialog) is behind
-// `Outside`, so the tests answer from a table and nothing reaches the network.
-//
-// Routes (GET answers any origin, POST only the page's own, as in api.rs):
-//   GET  /api/profiles also says, for each profile, "mods" (the jars on disk) and "updates" (how many have a newer
-//        version as the last GET below found, null until one was made): Home's line reads them, nothing is asked of Modrinth.
-//   GET  /api/mods/<profile>                  -> {gameVersion, gameVersions, fabric: {version, latest} | null,
-//                                                 mods: [{id, slug, name, version, latest}]}
-//   POST /api/mods/<profile>/remove  {mod}    -> {}   the jar is kept aside, for `restore`, until another change
-//   POST /api/mods/<profile>/restore {mod}    -> {}
-//   POST /api/mods/<profile>/update  {mod}    -> {}
-//   POST /api/mods/<profile>/update-all       -> {}
-//   POST /api/mods/<profile>/fabric           -> {}   installs Fabric, or moves it to the newest stable loader
-//   POST /api/mods/search {profile, query}    -> {mods: [{id, title, description, version, url, state, newVersion}]}
-//                                                or {stale: true} when a newer search has overtaken it (search.rs)
-//   POST /api/mods/add    {profile, mod}      -> {added: [{id, title, version, neededBy}]}
-//   POST /api/mods/update {profile, mod}      -> {}
-//   POST /api/mods/file   {profile}           -> {}   asks for a jar and adds it as it is; nothing when none is chosen
-//   POST /api/mods/open   {url}, /api/open-url {url} -> {}   a page opened in the browser
-// A mod of the profile's page is named by its file (`id`): the file is all that is known of a jar Modrinth does not
-// know. The page that adds a mod names a mod by its Modrinth project, and `update` takes either.
-// Failures answer a sentence in `error`: 409 when Minecraft runs (the files are held), 503 when the network cannot be
-// reached, 422 when the request cannot be done (no version fits, a file is there already), 404 when nothing is there.
-
 use std::{
     collections::HashSet,
     fs,
@@ -42,21 +14,15 @@ use super::{Api, Failure, Reply};
 pub(crate) use search::Searches;
 use crate::system;
 
-/// What the mods' routes ask of the world outside the process.
 pub trait Outside: Http + Send + Sync {
-    /// Opens an address in the person's browser.
     fn open(&self, url: &str) -> Result<(), String>;
-    /// Asks the person for a jar; None when they chose none.
     fn pick_file(&self) -> Option<PathBuf>;
-    /// Asks the person for a profile file (.mrpack); None when they chose none.
     fn pick_pack(&self) -> Option<PathBuf> {
         None
     }
-    /// Asks the person for a folder; None when they chose none. The servers folder is chosen through the same door.
     fn pick_folder(&self) -> Option<PathBuf> {
         None
     }
-    /// Whether Minecraft's files are held; None to look at the processes.
     fn locked(&self) -> Option<bool> {
         None
     }
@@ -71,7 +37,6 @@ impl Http for Arc<dyn Outside> {
     }
 }
 
-// The lists of Mojang and Fabric come through the same door as Modrinth's answers.
 pub(super) struct Wire(pub(super) Arc<dyn Outside>);
 
 impl Fetch for Wire {
@@ -87,7 +52,6 @@ fn reason(error: &HttpError) -> String {
     }
 }
 
-// The real world: Modrinth over the network, the browser through the shell, a Windows file dialog.
 struct Real(modrinth::UreqHttp);
 
 impl Http for Real {
@@ -101,7 +65,6 @@ impl Http for Real {
 
 impl Outside for Real {
     fn open(&self, url: &str) -> Result<(), String> {
-        // The shell opens an address with the person's browser; the address is one argument, never a command line.
         system::start("explorer.exe", &[url]).map_err(|e| e.to_string())
     }
 
@@ -120,11 +83,8 @@ impl Outside for Real {
     }
 }
 
-// What a test or a picture put in place of the real world, by the pack repository an `Api` was made for.
 static INSTALLED: Mutex<Vec<(PathBuf, Arc<dyn Outside>)>> = Mutex::new(Vec::new());
 
-/// Answers the mods' routes of the `Api` made for `repo` from `outside` instead of the real world. For tests and
-/// pictures: nothing in the program calls it.
 pub fn install(repo: &Path, outside: Arc<dyn Outside>) {
     let mut all = INSTALLED.lock().unwrap_or_else(PoisonError::into_inner);
     all.retain(|(r, _)| r != repo);
@@ -136,7 +96,6 @@ pub(super) fn outside_of(repo: &Path) -> Arc<dyn Outside> {
     all.iter().find(|(r, _)| r == repo).map(|(_, o)| o.clone()).unwrap_or_else(|| Arc::new(Real(modrinth::UreqHttp::new())))
 }
 
-// Why a request is not done: the reply that says so.
 type Stop = Reply;
 type Done<T> = Result<T, Stop>;
 
@@ -165,17 +124,14 @@ fn io(what: &str, error: std::io::Error) -> Stop {
 }
 
 const RUNNING: &str = "Minecraft is running: mods can change once it is closed.";
-// How many results the page that adds a mod shows.
 const FOUND: u32 = 20;
 
-// A profile: its folder (Prism's instance), the game folder inside it and where its jars are.
 struct Profile {
     dir: PathBuf,
     mods: PathBuf,
 }
 
 impl Profile {
-    // Kept in the instance's folder, not the game's: a link there can lead to a folder the pack shares.
     fn aside(&self) -> PathBuf {
         self.dir.join("outpost-removed")
     }
@@ -191,7 +147,6 @@ impl Profile {
     }
 }
 
-// A jar of the profile with its SHA-1.
 #[derive(Clone)]
 struct Jar {
     file: String,
@@ -199,7 +154,6 @@ struct Jar {
     sha1: String,
 }
 
-// A jar and what Modrinth says of it.
 #[derive(Clone)]
 struct Known {
     jar: Jar,
@@ -230,12 +184,10 @@ fn inspect(outside: &Arc<dyn Outside>, jars: &[Jar], game: &str) -> Result<Vec<K
     Ok(jars.iter().cloned().zip(checks).map(|(jar, check)| Known { jar, current: check.current, state: check.state }).collect())
 }
 
-// A file name the page names: one plain name, never a path.
 fn plain_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0']) && name.len() < 256
 }
 
-// How many jars a game folder's `mods` holds: names only, no file is read.
 pub(super) fn jar_count(dir: &Path) -> usize {
     fs::read_dir(dir).map(|entries| entries.flatten().filter(|e| e.path().is_file() && e.file_name().to_string_lossy().to_lowercase().ends_with(".jar")).count()).unwrap_or(0)
 }
@@ -244,12 +196,10 @@ fn is_jar(name: &str) -> bool {
     plain_name(name) && name.to_lowercase().ends_with(".jar")
 }
 
-// Only these are opened in the browser: a web address, written as one argument.
 fn is_web_address(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("http://")) && url.len() < 2048 && !url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"')
 }
 
-// Whole dotted numbers compare as numbers ("0.18.10" is after "0.18.9"); anything else is only compared for difference.
 fn is_newer_loader(latest: &str, current: &str) -> bool {
     let numbers = |v: &str| v.split('.').map(|p| p.parse::<u64>().ok()).collect::<Option<Vec<u64>>>();
     match (numbers(latest), numbers(current)) {
@@ -262,7 +212,6 @@ fn sha1_of(bytes: &[u8]) -> String {
     Sha1::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-// The file of a version, fetched and checked against the checksum Modrinth gives.
 fn download(outside: &Arc<dyn Outside>, title: &str, file: &modrinth::File) -> Done<Vec<u8>> {
     if !is_jar(&file.filename) {
         return Err(said(502, format!("Modrinth names a file of {title} that is no jar.")));
@@ -277,7 +226,6 @@ fn download(outside: &Arc<dyn Outside>, title: &str, file: &modrinth::File) -> D
     Ok(bytes)
 }
 
-// Writes a jar beside its place and moves it there in one step, so a jar is never half written.
 fn place(mods: &Path, name: &str, bytes: &[u8]) -> Done<()> {
     fs::create_dir_all(mods).map_err(|e| io("The mods folder could not be made", e))?;
     let part = mods.join(format!("{name}.part"));
@@ -298,13 +246,11 @@ fn relocate(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 impl Api {
-    // What the last look at Modrinth found for a profile; None when none was made (or it could not be).
     pub(super) fn updates_seen(&self, id: &str) -> Option<usize> {
         self.updates_seen.lock().unwrap_or_else(PoisonError::into_inner).get(id).copied()
     }
 
     fn mods_profile(&self, id: &str) -> Result<Option<Profile>, Failure> {
-        // Without the pack's folders no instance is found: say why, rather than 404.
         self.config()?;
         let Some(cfg) = self.instance_cfg(id) else { return Ok(None) };
         let dir = cfg.parent().expect("a file has a folder").to_path_buf();
@@ -332,7 +278,6 @@ impl Api {
         let text = |key: &str| body[key].as_str().unwrap_or_default().to_string();
         let (profile_id, action) = match rest.strip_prefix("mods/").map(|r| r.split_once('/')) {
             Some(Some((profile, action))) => (profile.to_string(), action),
-            // The page that adds a mod names its profile in the body.
             Some(None) => (text("profile"), rest.trim_start_matches("mods/")),
             None => (String::new(), rest),
         };
@@ -341,7 +286,6 @@ impl Api {
         }
         let Some(profile) = self.mods_profile(&profile_id)? else { return Ok(Reply::empty(404)) };
         let handled = (|| -> Done<Reply> {
-            // Looking is allowed while the game runs; changing is not.
             if action != "search" && self.mods_locked(&outside) {
                 return Err(said(409, RUNNING));
             }
@@ -370,14 +314,11 @@ impl Api {
         }
     }
 
-    // The profile's page: its game version, Fabric and mods. What Modrinth and Fabric know is asked, and what cannot
-    // be reached is left out: the mods are then named by their files and none has a newer version.
     fn page_of(&self, profile: &Profile, outside: &Arc<dyn Outside>) -> Done<Reply> {
         let (_, game, fabric) = profile.pack()?;
         let on_disk = jars(&profile.mods);
         let known = match inspect(outside, &on_disk, &game) {
             Ok(known) => {
-                // A look that worked is kept for Home; one that failed leaves the last one standing.
                 let newer = known.iter().filter(|k| matches!(k.state, UpdateState::Newer { .. })).count();
                 if let Some(id) = profile.dir.file_name() {
                     self.updates_seen.lock().unwrap_or_else(PoisonError::into_inner).insert(id.to_string_lossy().to_string(), newer);
@@ -407,7 +348,6 @@ impl Api {
                     "version": k.current.as_ref().map(|c| c.version_number.clone()).unwrap_or_default(),
                     "latest": latest,
                 });
-                // The ones to update first, then the others by name, the files Modrinth does not name last.
                 (latest.is_none(), project.is_none(), name.to_lowercase(), line)
             })
             .collect();
@@ -418,7 +358,6 @@ impl Api {
         });
         Ok(Reply::json(200, json!({
             "gameVersion": game,
-            // Changing the game version is not offered yet: the page shows the one it has.
             "gameVersions": [game],
             "fabric": fabric,
             "mods": lines.into_iter().map(|l| l.3).collect::<Vec<_>>(),
@@ -426,7 +365,6 @@ impl Api {
     }
 }
 
-// What an earlier remove kept aside stays until another change of the mods: then it is let go.
 fn forget_removed(profile: &Profile) {
     let _ = fs::remove_dir_all(profile.aside());
 }
@@ -458,7 +396,6 @@ fn restore(profile: &Profile, file: &str) -> Done<Reply> {
     Ok(Reply::empty(200))
 }
 
-// Moves one jar to the version Modrinth offers: the new file is whole before the old one goes.
 fn bring_up_to_date(profile: &Profile, outside: &Arc<dyn Outside>, known: &Known) -> Done<()> {
     let UpdateState::Newer { latest, .. } = &known.state else { return Ok(()) };
     let file = latest.primary_file().ok_or_else(|| said(502, "Modrinth lists no file for the newer version."))?;
@@ -477,7 +414,6 @@ fn inspected(profile: &Profile, outside: &Arc<dyn Outside>) -> Done<Vec<Known>> 
 
 fn update_one(profile: &Profile, outside: &Arc<dyn Outside>, which: &str) -> Done<Reply> {
     let known = inspected(profile, outside)?;
-    // The profile's page names a file, the page that adds a mod a project.
     let Some(mine) = known.iter().find(|k| k.jar.file == which || k.current.as_ref().is_some_and(|c| c.project_id == which)) else {
         return Err(said(404, "That mod is not in the profile."));
     };
@@ -511,7 +447,6 @@ fn add(profile: &Profile, outside: &Arc<dyn Outside>, project: &str) -> Done<Rep
     let known = inspect(outside, &jars(&profile.mods), &game).map_err(from_modrinth)?;
     let installed: Vec<String> = known.iter().filter_map(|k| k.current.as_ref().map(|c| c.project_id.clone())).collect();
     let resolution = Modrinth::new(outside.clone()).resolve(project, &game, &installed).map_err(from_modrinth)?;
-    // Everything is fetched and checked before anything is written: a mod and what it needs come together or not at all.
     let mut fetched = Vec::new();
     for pick in &resolution.picks {
         let file = pick.version.primary_file().ok_or_else(|| said(502, format!("Modrinth lists no file for {}.", pick.info.title)))?;
@@ -550,16 +485,12 @@ fn add_file(profile: &Profile, outside: &Arc<dyn Outside>) -> Done<Reply> {
     Ok(Reply::empty(200))
 }
 
-/// An `Outside` that answers from a table and remembers what it was asked, for the tests and the pictures: nothing
-/// is fetched, opened or shown.
 pub mod canned {
     use super::*;
 
     #[derive(Default)]
     pub struct Canned {
-        // (method, a part of the address, the answer): the first that matches.
         rules: Mutex<Vec<(String, String, Vec<u8>)>>,
-        // Every request, as "METHOD address body".
         pub asked: Mutex<Vec<String>>,
         pub opened: Mutex<Vec<String>>,
         pub file: Mutex<Option<PathBuf>>,
@@ -615,7 +546,6 @@ pub mod canned {
             self.folder.lock().unwrap().clone()
         }
         fn locked(&self) -> Option<bool> {
-            // Tests never look at the processes of the machine they run on.
             Some(self.locked.lock().unwrap().unwrap_or(false))
         }
     }

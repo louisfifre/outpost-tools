@@ -1,8 +1,3 @@
-//! Runs against the stub engine (tests/common), which follows the real engine's protocol without the game: the
-//! button's running look, the progress read once a second, the stop that ends the server, the finished run's world,
-//! a failed or refused run, a run asked for while another is under way, and quitting. The real engine is never run
-//! here (it downloads, needs a pack, the EULA and Java). Everything is written under target\tmp.
-//! A test says "skipped" without the out folder PREVIEW_DATA_DIR names, but r10, which makes a small one of its own.
 
 mod common;
 
@@ -31,7 +26,6 @@ fn start(world: &preview::world::World, root: &Path, env: &[(&str, &str)], seed:
 fn r1_a_run_under_way_and_its_stop() {
     let Some(world) = world() else { return };
     let root = root("runs-r1");
-    // What this machine measured: 10 s besides the work, and 40 s of work for 256 points at 16 blocks: 50 s in all.
     std::fs::write(root.join("pace.json"), r#"{"fixed":10,"work":{"16":{"span":256,"seconds":40}}}"#).unwrap();
     let mut rig = start(&world, &root, &[("MERE_STUB", "hold")], "r1-seed");
     assert_eq!(rig.app.state().pace.about(256, 16), Some(50), "the detail tab's wait is read from the pace file");
@@ -44,12 +38,10 @@ fn r1_a_run_under_way_and_its_stop() {
     });
     let grandchild = pid_of(&root).unwrap();
 
-    // Export while busy does nothing.
     let export = rig.app.ids().export;
     rig.click_on(export);
     assert!(!root.join("exports").exists(), "no export while a run is under way");
 
-    // The page's `already`: the run is 20 s old, so the wait is 40 % of the 50 s expected.
     rig.app.set_run_age(20);
     rig.park();
     let rgba = rig.shot("run_40.png");
@@ -59,7 +51,6 @@ fn r1_a_run_under_way_and_its_stop() {
     assert_eq!(ids.generate_text, "Generating\u{2026}");
 
     let g = rig.rect(ids.generate);
-    // The fill is the padding box's 40 %; read above the word, whose glyphs would be in the way at mid height.
     let (inner, y) = (g.w - 2.0, g.y + 4.0);
     assert_eq!(rig.px(&rgba, g.x + 1.0 + 0.2 * inner, y), rgb(t.line), "filled at 20 %");
     assert_eq!(rig.px(&rgba, g.x + 1.0 + 0.6 * inner, y), rgb(t.ground), "not filled at 60 %");
@@ -88,7 +79,6 @@ fn r1_a_run_under_way_and_its_stop() {
         ]
     );
 
-    // The map is veiled: one point away from the grid lines is the texel at 0.3 over the ground.
     let map = rig.rect(ids.map);
     let img = paint(&world, View::Height, true, &BTreeSet::new());
     let n = world.samples as i32;
@@ -103,7 +93,6 @@ fn r1_a_run_under_way_and_its_stop() {
     });
     assert!(veiled, "the map's pixel {got:?} is not a texel at opacity 0.3 over the ground");
 
-    // Stop: both buttons grey while the process tree is ended.
     let stop = ids.stop;
     rig.click_on(stop);
     assert!(rig.app.state().follow.as_ref().is_some_and(|f| f.stopping));
@@ -153,13 +142,11 @@ fn r2_a_finished_run_becomes_the_map() {
     let g = rig.rect(ids.generate);
     assert_eq!(rig.px(&rgba, g.x + g.w / 2.0, g.y), rgb(t.edge), "Generate is disabled: the map shows these settings");
 
-    // The pace learned from it: 1.5 s of work, the rest of the run is the game's.
     let pace = Pace::load(&root.join("pace.json"));
     assert_eq!(pace.work.get(&16), Some(&(256, 1.5)));
     let fixed = pace.fixed.expect("a fixed part was learned");
     assert!(fixed >= 0.0 && ((fixed + 1.5).fract()).abs() < 1e-9, "fixed {fixed} is the whole seconds of the run less 1.5");
 
-    // The hairline is whole, and the last step done is the map (or the extras, when the look caught that pass).
     let bar = rig.rect(ids.steps_bar);
     assert_eq!(rig.px(&rgba, bar.x + 0.99 * bar.w, bar.y), rgb(t.text));
     let last = ids.steps_items.last().unwrap();
@@ -218,7 +205,6 @@ fn r5_a_moved_setting_queues_the_next_run() {
     assert!(rig.app.running());
     let (first_run, first_ask) = (rig.app.run_id().unwrap(), rig.app.state().follow.as_ref().unwrap().ask.clone());
 
-    // A setting moved: the button offers the new run in the place of the one under way.
     rig.app.state_mut().values[0] += 0.01;
     rig.park();
     assert_eq!(rig.app.ids().generate_text, text::GENERATE);
@@ -246,8 +232,6 @@ fn r6_quitting_stops_the_run_under_way() {
     assert!(gone_within(grandchild, 10), "the server outlived the application");
 }
 
-/// Whether the map's pixel a tenth of the way in is a texel of `img` (a world of `n` points a side) at full opacity:
-/// the picture is that world's, and nothing veils it. One point away from the grid lines, as in r1.
 fn shows(rig: &Rig, rgba: &[u8], img: &[u8], n: usize) -> bool {
     let map = rig.rect(rig.app.ids().map);
     let n = n as i32;
@@ -260,14 +244,12 @@ fn shows(rig: &Rig, rgba: &[u8], img: &[u8], n: usize) -> bool {
     })
 }
 
-/// Puts the stage on a view (5 the height, 7 the structures, 8 the section) and says what its note says.
 fn note_on(rig: &mut Rig, view: usize) -> String {
     rig.app.state_mut().view = view;
     rig.park();
     rig.app.ids().note_text.clone()
 }
 
-/// Clicks the bar's tab of a view and says which view is on after it.
 fn click_view(rig: &mut Rig, view: usize) -> usize {
     let tab = rig.app.ids().tabs[view];
     rig.click_on(tab);
@@ -291,7 +273,6 @@ fn r8_the_stage_shows_the_sketch_then_the_map_then_everything() {
     assert!(rig.app.running());
     let drawn = |r: &Rig| r.app.state().follow.as_ref().map(|f| f.drawn);
 
-    // The run has just started: its sketch is on the stage, unveiled, and the status says it can be read.
     rig.until(30, "the run's sketch on the stage", |r| matches!(drawn(r), Some(Drawn::Sketch(_))));
     let sketch = World::load_sketch(&out).unwrap();
     rig.park();
@@ -305,8 +286,6 @@ fn r8_the_stage_shows_the_sketch_then_the_map_then_everything() {
     assert_eq!(click_view(&mut rig, 5), 0, "Structures is greyed while the run has none");
     assert_eq!(click_view(&mut rig, 6), 0, "Section is greyed while the run has none");
 
-    // The map is there while the cuts, the ores and the structures are still being made (its partial map, between,
-    // is r10's).
     std::fs::write(out.join("go-map"), "").unwrap();
     std::fs::write(out.join("go-full"), "").unwrap();
     rig.until(30, "the run's map on the stage", |r| drawn(r) == Some(Drawn::Map));
@@ -324,7 +303,6 @@ fn r8_the_stage_shows_the_sketch_then_the_map_then_everything() {
     assert_eq!(click_view(&mut rig, 5), 0, "Structures is still greyed beside the run's map");
     assert_eq!(click_view(&mut rig, 6), 0);
 
-    // The run's end: everything is there, the structures and the cuts included.
     std::fs::write(out.join("go-end"), "").unwrap();
     rig.until(30, "the run to end", |r| !r.app.running());
     rig.park();
@@ -362,9 +340,6 @@ fn r9_a_stopped_run_gives_the_stage_back_to_the_map_before() {
     assert_eq!(rig.app.ids().status_text, text::STOPPED);
 }
 
-/// A small finished out folder of its own, so that r10 needs no PREVIEW_DATA_DIR: a map of 16 x 16 points every 16
-/// blocks, all desert at 100 (its list holds the plains too), and the sketch of 8 x 8 every 32 before it, all
-/// plains at 70.
 fn small_out(dir: &Path) {
     let grid = |samples: usize, step: u32, biomes: &str| {
         format!(r#"{{"seed":"r10-seed","samples":{samples},"step":{step},"originX":-128,"originZ":-128,"seaLevel":63,"biomes":[{biomes}]}}"#)
@@ -380,8 +355,6 @@ fn small_out(dir: &Path) {
     bins("coarse-32-", 8, 70, 0);
 }
 
-/// Whether the map's pixel at `fx`, `fy` of its square is a texel of `img` (a world of `n` points a side) at full
-/// opacity, as `shows` checks a tenth of the way in.
 fn shows_at(rig: &Rig, rgba: &[u8], img: &[u8], n: usize, fx: f32, fy: f32) -> bool {
     let map = rig.rect(rig.app.ids().map);
     let n = n as i32;
@@ -411,7 +384,6 @@ fn r10_the_map_fills_in_over_the_sketch_during_its_pass() {
     let drawn = |r: &Rig| r.app.state().follow.as_ref().map(|f| f.drawn);
     rig.until(30, "the run's sketch on the stage", |r| matches!(drawn(r), Some(Drawn::Sketch(32))));
 
-    // The map's pass at 4 tiles of 10: its north half is sampled, its south half not yet.
     std::fs::write(out.join("go-map"), "").unwrap();
     rig.until(30, "the run's partial map on the stage", |r| drawn(r) == Some(Drawn::Partial(4)));
     let sketch = World::load_sketch(&out).unwrap();
@@ -430,7 +402,6 @@ fn r10_the_map_fills_in_over_the_sketch_during_its_pass() {
     assert!(rig.app.ids().status_text.ends_with(text::SKETCH_READABLE), "{}", rig.app.ids().status_text);
     assert!(rig.app.running(), "the run goes on");
 
-    // The whole map replaces it, then the run ends.
     std::fs::write(out.join("go-full"), "").unwrap();
     rig.until(30, "the run's map on the stage", |r| drawn(r) == Some(Drawn::Map));
     std::fs::write(out.join("go-end"), "").unwrap();

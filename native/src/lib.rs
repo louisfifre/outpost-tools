@@ -1,6 +1,3 @@
-//! Outpost Tools, the native form: the world preview's window (`preview::PreviewApp`) with the launcher's Home given to it,
-//! talking to the same api as the page's launcher, in process.
-
 pub mod bridge;
 pub mod fake;
 pub mod home;
@@ -18,14 +15,8 @@ use preview::{Mode, PreviewApp, PreviewState};
 
 pub use home::{HomeIds, LauncherHome};
 
-/// The origin the api is given and is called with, so that its own check of who asks passes as it does for the page.
 pub const ORIGIN: &str = "native://launcher";
 
-/// The runs of the preview tool on this pack: the engine runs in this process (world_preview::run), with the mod of
-/// the world-preview repository found beside the pack or at WORLD_PREVIEW_DIR, the glue mod's jar on top of the
-/// pack's mods (the section then shows the pack's own ores), and the folders serve.ps1 is given. Without the
-/// repository, or when the pack's scripts/common.ps1 could not be read (the reason goes to the log), Generate says
-/// it failed.
 pub fn runs(api: &launcher::api::Api, repo: &std::path::Path) -> Runs {
     let paths = api.preview_paths().map_err(|why| api.write_log(&why)).ok();
     let mut mods = Vec::new();
@@ -49,9 +40,6 @@ pub fn runs(api: &launcher::api::Api, repo: &std::path::Path) -> Runs {
     }
 }
 
-/// Where the preview's Apply looks for places on this machine: Prism's instances as the launcher lists them, the
-/// official launcher's installations, and the pack's test server. What cannot be read is left out, the reason in the
-/// log.
 pub fn sources(api: &launcher::api::Api) -> preview::places::Sources {
     let mut sources = preview::places::Sources::system();
     match api.prism_games() {
@@ -62,7 +50,6 @@ pub fn sources(api: &launcher::api::Api) -> preview::places::Sources {
     sources
 }
 
-/// The app: the preview's, in Home, with the launcher's Home and, when given, the runs the preview tool starts.
 pub fn app(theme: Theme, dark: bool, size: Vec2, world: Option<World>, runs: Option<Runs>, home: LauncherHome, reduce_motion: bool) -> PreviewApp {
     let mut state = PreviewState::for_world(world.as_ref());
     state.mode = Mode::Home;

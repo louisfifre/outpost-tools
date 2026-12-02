@@ -1,8 +1,3 @@
-//! The profile's page (boards B1, B3) and the page that adds a mod (board B4), drawn from the real api: a Prism folder
-//! of instances in a temporary folder, its mods real files, and Modrinth, Fabric's list and the browser answered by a
-//! table of recorded-shape JSON (`api::mods::canned`). Nothing is fetched, nothing is started, nothing outside the
-//! temporary folder is read or written. The pictures go to `target\tmp` as `real_*.png`, to be set beside the boards.
-
 mod common;
 
 use std::fs;
@@ -19,7 +14,6 @@ use mere_app::App;
 use mere_math::Vec2;
 use serde_json::{Value, json};
 
-/// What the table knows of a mod: its project (the slug is its id here), the version it is at, the newer one.
 struct Entry {
     slug: &'static str,
     title: &'static str,
@@ -32,7 +26,6 @@ const fn entry(slug: &'static str, title: &'static str, description: &'static st
     Entry { slug, title, description, version, latest }
 }
 
-/// The mods of the boards: B1's fourteen (the last is no entry, a file dropped in by hand), and the others B4 lists.
 const CATALOG: &[Entry] = &[
     entry("sodium", "Sodium", "A faster renderer for the game.", "0.7.1", Some("0.7.3")),
     entry("lithium", "Lithium", "Faster game logic, the same game.", "0.16.0", Some("0.16.2")),
@@ -64,7 +57,6 @@ fn bytes_of(slug: &str, version: &str) -> Vec<u8> {
     format!("{slug} {version}").into_bytes()
 }
 
-/// The SHA-1 Modrinth knows a file by, taken by the api's own function from a file written for the purpose.
 fn sha1(bytes: &[u8]) -> String {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -77,7 +69,6 @@ fn sha1(bytes: &[u8]) -> String {
     hash
 }
 
-/// A version of a mod as Modrinth answers it.
 fn version_of(slug: &str, number: &str, date: &str) -> Value {
     let bytes = bytes_of(slug, number);
     let needs: Vec<Value> = if slug == "modmenu" { vec![json!({ "project_id": "fabric-api", "version_id": null, "dependency_type": "required" })] } else { vec![] };
@@ -90,8 +81,6 @@ fn version_of(slug: &str, number: &str, date: &str) -> Value {
     })
 }
 
-/// A Prism in a folder of its own with one instance, `exploration`, holding the jars of `installed` (and a file dropped
-/// in by hand when `by_hand`), and the real api over it, its outside world a table.
 struct Setup {
     api: Arc<Api>,
     net: Arc<Canned>,
@@ -118,14 +107,12 @@ fn setup(name: &str, installed: &[&str], by_hand: bool, hits: &[&str]) -> Setup 
     let mods = instance.join("minecraft").join("mods");
     fs::create_dir_all(&mods).unwrap();
     fs::create_dir_all(root.join("repo").join("scripts")).unwrap();
-    // What the api reads the pack's folders from: a script that names them, and where Prism is.
     let at = |d: &str| root.join(d).display().to_string();
     fs::write(
         root.join("repo").join("scripts").join("common.ps1"),
         format!("$DevServerDir = '{}'\n$PreviewDir = '{}'\n$PreviewExports = '{}'\nfunction Find-Prism {{ '{}' }}\n", at("server"), at("preview"), at("exports"), prism.join("prismlauncher.exe").display()),
     )
     .unwrap();
-    // An account, as Prism keeps it (with made-up tokens): with none, the app opens on the set-up's sign-in.
     fs::write(prism.join("accounts.json"), r#"{"accounts":[{"active":true,"profile":{"id":"a1","name":"PlayerOne"},"type":"MSA","ygg":{"token":"FAKE-TOKEN"}}],"formatVersion":3}"#).unwrap();
     fs::write(instance.join("instance.cfg"), "[General]\nname=Exploration\nOverrideMemory=true\nMinMemAlloc=2048\nMaxMemAlloc=6144\nJvmArgs=-XX:+UseZGC\nlastLaunchTime=1795176000000\ntotalTimePlayed=6120\n").unwrap();
     fs::write(
@@ -142,7 +129,6 @@ fn setup(name: &str, installed: &[&str], by_hand: bool, hits: &[&str]) -> Setup 
     }
 
     let net = Arc::new(Canned::default());
-    // What Modrinth knows of every file of the table: by its hash, the version it is and the one it could be.
     let (mut current, mut latest) = (serde_json::Map::new(), serde_json::Map::new());
     for e in CATALOG {
         let now = version_of(e.slug, e.version, "2026-10-01T00:00:00Z");
@@ -164,7 +150,6 @@ fn setup(name: &str, installed: &[&str], by_hand: bool, hits: &[&str]) -> Setup 
             net.when_get(&format!("https://cdn.test/{}", file_of(e.slug, number)), bytes_of(e.slug, number));
         }
     }
-    // The search of the page that adds a mod, in the board's order.
     let found: Vec<Value> = hits
         .iter()
         .map(|slug| {
@@ -174,7 +159,6 @@ fn setup(name: &str, installed: &[&str], by_hand: bool, hits: &[&str]) -> Setup 
                     "latest_version": format!("v-{}-{newest}", e.slug) })
         })
         .collect();
-    // Each hit names its newest version; Modrinth answers them all in one call.
     let newest: Vec<Value> = CATALOG.iter().map(|e| version_of(e.slug, e.latest.unwrap_or(e.version), "2026-11-01T00:00:00Z")).collect();
     net.when_get("/versions?ids=", Value::Array(newest).to_string());
     net.when_get("/search", json!({ "hits": found, "total_hits": found.len() }).to_string());
@@ -192,7 +176,6 @@ fn said(rig: &Rig) -> String {
     rig.texts().iter().map(|t| t.1.as_str()).collect::<Vec<_>>().join("|")
 }
 
-/// The words are drawn: whole, or letter by letter as a heading's letter spacing draws them.
 fn has(rig: &Rig, words: &str) -> bool {
     rig.says(words) || rig.texts().iter().map(|t| t.1.as_str()).collect::<String>().contains(words)
 }
@@ -210,8 +193,6 @@ fn press(rig: &mut Rig, at: Vec2) {
     rig.click_at(Vec2::new(at.x + 6.0, at.y + 6.0));
 }
 
-/// B1 and B3 over the real api: the profile of the board with its fourteen mods, three to update and one by hand; a
-/// removal says itself with its Undo and the file comes back with it; an update replaces the file.
 #[test]
 fn the_profile_page_over_the_real_api() {
     let slugs: Vec<&str> = CATALOG.iter().take(13).map(|e| e.slug).collect();
@@ -227,13 +208,11 @@ fn the_profile_page_over_the_real_api() {
     ] {
         assert!(has(&rig, words), "the page says {words}: {}", said(&rig));
     }
-    // The three to update first (by name), the file by hand last.
     let lines = rig.home().pages.profile.ids.lines.clone();
     let order: Vec<&str> = lines.iter().map(|l| l.mod_id.as_str()).collect();
     assert_eq!(&order[..3], ["distanthorizons-2.4.0.jar", "lithium-0.16.0.jar", "sodium-0.7.1.jar"]);
     assert_eq!(order.last(), Some(&"my-local-mod.jar"));
 
-    // Remove Sodium: said with its Undo, kept aside; Undo puts the file back.
     let sodium = lines.iter().find(|l| l.mod_id == "sodium-0.7.1.jar").unwrap();
     rig.click(sodium.remove);
     rig.hover_at(Vec2::new(5.0, 930.0));
@@ -243,28 +222,22 @@ fn the_profile_page_over_the_real_api() {
     rig.click(rig.home().pages.profile.ids.undo);
     assert!(world.files().contains(&"sodium-0.7.1.jar".to_string()) && !rig.says("Sodium removed.") && has(&rig, "MODS \u{b7} 14"), "{}", said(&rig));
 
-    // Update Lithium: its file is replaced by the newer one, and the page says what is left to update.
     let lithium = rig.home().pages.profile.ids.lines.iter().find(|l| l.mod_id == "lithium-0.16.0.jar").unwrap().clone();
     rig.click(lithium.action);
     assert!(world.files().contains(&"lithium-0.16.2.jar".to_string()) && !world.files().contains(&"lithium-0.16.0.jar".to_string()), "{:?}", world.files());
     assert!(rig.says("Update all (2)") || rig.says("Update"), "{}", said(&rig));
-    // Update all brings the others up.
     rig.click(rig.home().pages.profile.ids.update_all);
     assert!(world.files().contains(&"sodium-0.7.3.jar".to_string()) && world.files().contains(&"distanthorizons-2.4.1.jar".to_string()), "{:?}", world.files());
     assert!(!rig.says("Update all (2)") && !has(&rig, "Update all"), "{}", said(&rig));
-    // Fabric moves to the newest loader, in the instance's own file.
     rig.click(rig.home().pages.profile.ids.fabric_update);
     let pack = fs::read_to_string(world.root.join("prism").join("instances").join("exploration").join("mmc-pack.json")).unwrap();
     assert!(pack.contains("0.18.4") && !pack.contains("0.18.2"), "{pack}");
     assert!(rig.says("0.18.4") && !has(&rig, "\u{2192} 0.18.4"), "{}", said(&rig));
-    // A mod's name opens its page on Modrinth in the browser; a file by hand has no page.
     let tectonic = rig.home().pages.profile.ids.lines.iter().find(|l| l.mod_id == "tectonic-3.1.0.jar").unwrap().clone();
     rig.click(tectonic.name);
     assert_eq!(*world.net.opened.lock().unwrap(), ["https://modrinth.com/mod/tectonic"]);
 }
 
-/// B4 over the real api: the board's profile (Sodium and Lithium to update, Iris added) with the board's seven results;
-/// Add on Mod Menu brings Fabric API with it and says so; Update replaces the file; the file action adds what is chosen.
 #[test]
 fn the_add_a_mod_page_over_the_real_api() {
     let world = setup("add", &["sodium", "lithium", "iris"], false, &["sodium", "iris", "modmenu", "journeymap", "lithium", "chatheads", "continuity"]);
@@ -280,7 +253,6 @@ fn the_add_a_mod_page_over_the_real_api() {
     rig.hover_at(Vec2::new(5.0, 930.0));
     rig.write("real_add_mod_b4_before_1400.png");
 
-    // Add on Mod Menu: both files are in the folder, the line is Added, and Fabric API is named under it.
     let add = on_line_of(&rig, "Mod Menu", "Add");
     press(&mut rig, add);
     rig.frame();
@@ -290,13 +262,11 @@ fn the_add_a_mod_page_over_the_real_api() {
     rig.hover_at(Vec2::new(5.0, 930.0));
     rig.write("real_add_mod_b4_1400.png");
 
-    // Update on Lithium replaces its file.
     let update = on_line_of(&rig, "Lithium", "Update");
     press(&mut rig, update);
     rig.frame();
     assert!(world.files().contains(&"lithium-0.16.2.jar".to_string()) && !world.files().contains(&"lithium-0.16.0.jar".to_string()), "{:?}", world.files());
 
-    // The file action asks the person for a jar and copies it as it is.
     let from = world.root.join("downloads");
     fs::create_dir_all(&from).unwrap();
     fs::write(from.join("shader-helper.jar"), b"by hand").unwrap();
@@ -305,13 +275,11 @@ fn the_add_a_mod_page_over_the_real_api() {
     press(&mut rig, file);
     assert!(world.files().contains(&"shader-helper.jar".to_string()), "{:?}", world.files());
 
-    // The icon at the end of Sodium's line opens its page.
     let end = Vec2::new(320.0 + 760.0 - 16.0, at(&rig, "Sodium").y + 8.0);
     rig.click_at(end);
     assert_eq!(*world.net.opened.lock().unwrap(), ["https://modrinth.com/mod/sodium"]);
 }
 
-/// A search typed in the field is asked of Modrinth for the profile's game and Fabric, and its answer is the list.
 #[test]
 fn typing_searches_modrinth_for_the_profiles_game() {
     let world = setup("typing", &["sodium"], false, &["sodium", "journeymap"]);
@@ -326,13 +294,11 @@ fn typing_searches_modrinth_for_the_profiles_game() {
         rig.set_clock(rig.clock + 0.05);
         rig.frame();
     }
-    // Three keys in quick succession ask nothing; the pause after them asks once.
     assert_eq!(world.net.requests().iter().filter(|r| r.contains("/search")).count(), before);
     rig.set_clock(rig.clock + 0.4);
     rig.frame();
     let asked: Vec<String> = world.net.requests().into_iter().filter(|r| r.contains("/search")).collect();
     assert_eq!(asked.len(), before + 1, "{asked:?}");
-    // The open of the page asked the list once and the pause asked "map" once: Modrinth had two calls and two for the rows.
     assert_eq!(world.net.requests().iter().filter(|r| r.contains("/versions?ids=")).count(), 2);
     assert!(!world.net.requests().iter().any(|r| r.contains("/project/")), "no request per mod");
     let search = world.net.requests().into_iter().rev().find(|r| r.contains("/search")).unwrap();

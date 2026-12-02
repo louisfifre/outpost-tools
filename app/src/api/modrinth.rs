@@ -1,8 +1,4 @@
-// Modrinth's public API (v2) for the mods of a profile: the Discover list and the search for a game version and Fabric,
-// the version of a mod that fits, its required dependencies, the mods that have a newer version, and where each mod
-// runs (game only, server only, both). Nothing here touches the page: the network sits behind `Http`, so the tests run
-// on fixtures (tests/fixtures/modrinth, real answers of 2026-11-25, trimmed) and the live call is #[ignore].
-// Docs: https://docs.modrinth.com/api/
+// https://docs.modrinth.com/api/
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -20,7 +16,6 @@ const BASE: &str = "https://api.modrinth.com/v2";
 pub const LOADER: &str = "fabric";
 const MAX_LIMIT: u32 = 100;
 
-// What the client needs of the network: one GET, one POST with a JSON body, the answer's bytes.
 pub trait Http {
     fn get(&self, url: &str) -> Result<Vec<u8>, HttpError>;
     fn post_json(&self, url: &str, body: &str) -> Result<Vec<u8>, HttpError>;
@@ -28,13 +23,10 @@ pub trait Http {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HttpError {
-    // No answer: offline, DNS, timeout.
     Unreachable(String),
-    // An answer with a failing status.
     Status(u16),
 }
 
-// The real network. Modrinth asks every client for a User-Agent that names it, with no personal data.
 pub struct UreqHttp {
     agent: ureq::Agent,
 }
@@ -63,8 +55,7 @@ fn from_ureq(error: ureq::Error) -> HttpError {
     }
 }
 
-/// The most one download may weigh. ureq stops at 10 MiB by default, and some mods weigh more (Distant Horizons is
-/// above it); a profile file's mods and a mod added from Modrinth come through here.
+// ureq stops a body at 10 MiB by default; some mods (Distant Horizons) weigh more.
 pub const MAX_DOWNLOAD: u64 = 1 << 30;
 
 impl Http for UreqHttp {
@@ -81,14 +72,9 @@ impl Http for UreqHttp {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    // Modrinth cannot be reached, or answered with a failing status.
     Http(HttpError),
-    // An answer that is not the shape the docs promise.
     Parse(String),
-    // No version of `project` (its title when known, else its id) fits the game version with Fabric. `game_versions`
-    // lists those it exists for with Fabric, newest first, empty when it has none.
     NoVersion { project: String, game_versions: Vec<String> },
-    // A mod to add declares itself incompatible with another one of the set.
     Incompatible { project: String, with: String },
 }
 
@@ -127,14 +113,11 @@ pub enum Side {
     Unknown,
 }
 
-// Where a mod runs, from its client_side and server_side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Runs {
-    // A server must not get it.
     GameOnly,
     ServerOnly,
     Both,
-    // Modrinth does not say.
     Unknown,
 }
 
@@ -148,7 +131,6 @@ pub fn runs(client: Side, server: Side) -> Runs {
     }
 }
 
-// A mod's page, as the search and the project list give it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Mod {
     // A search hit calls it project_id, the project list id.
@@ -210,7 +192,6 @@ pub enum DependencyType {
 pub struct Dependency {
     #[serde(default)]
     pub project_id: Option<String>,
-    // A dependency mostly names a project only, any version of it.
     #[serde(default)]
     pub version_id: Option<String>,
     pub dependency_type: DependencyType,
@@ -242,7 +223,6 @@ pub struct ModVersion {
     pub version_type: VersionType,
     pub game_versions: Vec<String>,
     pub loaders: Vec<String>,
-    // ISO 8601 in UTC: the strings compare in date order.
     pub date_published: String,
     #[serde(default)]
     pub status: Option<String>,
@@ -252,7 +232,6 @@ pub struct ModVersion {
 }
 
 impl ModVersion {
-    // The file to download: the one marked primary, else the first.
     pub fn primary_file(&self) -> Option<&File> {
         self.files.iter().find(|f| f.primary).or_else(|| self.files.first())
     }
@@ -263,16 +242,13 @@ impl ModVersion {
     }
 }
 
-// One mod to install: the version chosen, and for a dependency, the mod that needs it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pick {
     pub info: Mod,
     pub version: ModVersion,
-    // The project id of the mod that asked for it first; None for the mod the user chose.
     pub needed_by: Option<String>,
 }
 
-// What choosing a mod adds: the mod first, then what it needs, each project once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolution {
     pub picks: Vec<Pick>,
@@ -282,9 +258,7 @@ pub struct Resolution {
 pub enum UpdateState {
     UpToDate,
     Newer { current: ModVersion, latest: ModVersion },
-    // Modrinth knows the file, but no version of its mod fits the game version asked.
     NoVersionForGame { current: ModVersion },
-    // Modrinth does not know the file (a mod dropped in by hand): it gets no updates.
     Unknown,
 }
 
@@ -292,11 +266,9 @@ pub enum UpdateState {
 pub struct UpdateCheck {
     pub sha1: String,
     pub state: UpdateState,
-    // The version of the installed file when Modrinth knows it, whatever the state: its mod, its number.
     pub current: Option<ModVersion>,
 }
 
-// The SHA-1 of a file, in lower-case hex, which is how Modrinth looks a file up.
 pub fn file_sha1(path: &Path) -> io::Result<String> {
     let mut file = std::fs::File::open(path)?;
     let mut hasher = Sha1::new();
@@ -335,8 +307,6 @@ fn rank(kind: VersionType) -> u8 {
     }
 }
 
-// What the resolution looks up next: a project (id or slug), or the exact version a dependency pins, with its project
-// when the dependency says it.
 enum Want {
     Project(String),
     Version(String, Option<String>),
@@ -352,8 +322,6 @@ impl<H: Http> Modrinth<H> {
         Modrinth { http, base: BASE.to_string() }
     }
 
-    // The Add a mod list: mods for `game_version` with Fabric, in Modrinth's "relevance" order, which with an empty
-    // `query` is, as far as read (unverified against the site), the order of its Discover page. A query filters by name.
     pub fn discover(&self, game_version: &str, query: &str, offset: u32, limit: u32) -> Result<Page, Error> {
         // Modrinth answers an error above 100 rather than a shorter page.
         let limit = limit.clamp(1, MAX_LIMIT);
@@ -369,8 +337,6 @@ impl<H: Http> Modrinth<H> {
         parse(&self.http.get(&url)?)
     }
 
-    // The version of a mod (its id or slug) to install: the newest release that runs with Fabric on `game_version`,
-    // else the newest beta, else the newest alpha. None when no version fits.
     pub fn compatible_version(&self, project: &str, game_version: &str) -> Result<Option<ModVersion>, Error> {
         let url = format!(
             "{}/project/{}/version?loaders={}&game_versions={}",
@@ -385,7 +351,6 @@ impl<H: Http> Modrinth<H> {
         }))
     }
 
-    // The game versions a mod exists for with Fabric, newest first.
     pub fn game_versions_with_fabric(&self, project: &str) -> Result<Vec<String>, Error> {
         let url = format!("{}/project/{}/version?loaders={}", self.base, encode(project), encode(&json!([LOADER]).to_string()));
         let versions: Vec<ModVersion> = parse(&self.http.get(&url)?)?;
@@ -393,7 +358,7 @@ impl<H: Http> Modrinth<H> {
         Ok(versions.into_iter().flat_map(|v| v.game_versions).filter(|g| seen.insert(g.clone())).collect())
     }
 
-    // The mods by project id, in no promised order. Ids that do not exist are left out.
+    // Modrinth promises no order.
     pub fn mods(&self, ids: &[String]) -> Result<Vec<Mod>, Error> {
         let mut out = Vec::new();
         for chunk in ids.chunks(50) {
@@ -403,7 +368,7 @@ impl<H: Http> Modrinth<H> {
         Ok(out)
     }
 
-    // Versions by their ids, in no promised order: one request for up to 50. Ids that do not exist are left out.
+    // Modrinth promises no order; one request takes up to 50 ids.
     pub fn versions(&self, ids: &[String]) -> Result<Vec<ModVersion>, Error> {
         let mut out = Vec::new();
         for chunk in ids.chunks(50) {
@@ -413,16 +378,11 @@ impl<H: Http> Modrinth<H> {
         Ok(out)
     }
 
-    // What adding `project` takes: its fitting version, then the required dependencies, recursively, each project
-    // once. `installed` holds the project ids the profile already has: they are not picked again, nor looked into.
-    // Optional and embedded dependencies are left out. Fails on the first mod with no fitting version, or on a declared
-    // incompatibility with another mod of the set or with an installed one.
     pub fn resolve(&self, project: &str, game_version: &str, installed: &[String]) -> Result<Resolution, Error> {
         let mut have: HashSet<String> = installed.iter().cloned().collect();
         let mut chosen: Vec<(ModVersion, Option<String>)> = Vec::new();
         let mut queue = VecDeque::from([(Want::Project(project.to_string()), None::<String>)]);
         while let Some((want, by)) = queue.pop_front() {
-            // Saves a request when the project is already known by its id.
             if matches!(&want, Want::Project(p) if have.contains(p)) {
                 continue;
             }
@@ -455,8 +415,6 @@ impl<H: Http> Modrinth<H> {
                 if let Some(other) = picks.iter().find(|p| Some(&p.info.id) == dep.project_id.as_ref()) {
                     return Err(Error::Incompatible { project: pick.info.title.clone(), with: other.info.title.clone() });
                 }
-                // A mod the profile already has. Only the new mods' declarations are known here: an installed mod
-                // that declares itself incompatible with a new one is not found.
                 if let Some(id) = dep.project_id.as_ref().filter(|id| installed.contains(id)) {
                     let with = self.mods(std::slice::from_ref(id)).ok().and_then(|m| m.into_iter().find(|m| m.id == *id)).map_or_else(|| id.clone(), |m| m.title);
                     return Err(Error::Incompatible { project: pick.info.title.clone(), with });
@@ -473,7 +431,6 @@ impl<H: Http> Modrinth<H> {
                 if version.fits(game_version) {
                     return Ok(version);
                 }
-                // A pinned version that does not fit: another version of its project may.
                 project.clone().unwrap_or(version.project_id)
             }
             Want::Project(p) => p.clone(),
@@ -485,9 +442,6 @@ impl<H: Http> Modrinth<H> {
         Err(Error::NoVersion { project: title.unwrap_or_else(|| project.clone()), game_versions: self.game_versions_with_fabric(&project)? })
     }
 
-    // For each file hash (SHA-1, lower-case hex) of the installed mods: is there a newer version of its mod for
-    // `game_version` with Fabric. Asked with another game version than the profile's, NoVersionForGame names the mods
-    // that cannot follow. The answers come in the order of `hashes`.
     pub fn updates(&self, hashes: &[String], game_version: &str) -> Result<Vec<UpdateCheck>, Error> {
         if hashes.is_empty() {
             return Ok(Vec::new());
@@ -545,7 +499,6 @@ mod tests {
         std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
     }
 
-    // Answers by rule: the first (method, url fragment) that matches. Every request is kept for the asserts.
     struct Fake {
         rules: Vec<(&'static str, String, Result<String, HttpError>)>,
         log: RefCell<Vec<String>>,
@@ -609,7 +562,6 @@ mod tests {
         assert!(url.contains("index=relevance") && url.contains("limit=4") && !url.contains("query="), "{url}");
         assert_eq!(page.hits.len(), 4);
         assert_eq!(page.total_hits, 20562);
-        // The order of the answer is kept.
         assert_eq!(page.hits[0].slug, "fabric-api");
         assert_eq!(page.hits[0].id, FABRIC_API);
     }
@@ -660,7 +612,6 @@ mod tests {
     fn the_version_is_the_newest_release_over_a_newer_beta() {
         let api = client(Fake::new().get("/project/sodium/version", fixture("versions_sodium.json")));
         let version = api.compatible_version("sodium", GAME).unwrap().unwrap();
-        // The fixture holds two newer betas ahead of this release.
         assert_eq!(version.version_number, "mc1.21.1-0.8.13-fabric");
         assert_eq!(version.version_type, VersionType::Release);
         let log = api.http.log.borrow();
@@ -712,7 +663,6 @@ mod tests {
         assert!(!api.http.log.borrow().iter().any(|r| r.contains(&format!("/project/{FABRIC_API}/version"))));
     }
 
-    // Versions built by hand: `deps` are (project, type) pairs.
     fn version(project: &str, deps: &[(&str, &str)]) -> serde_json::Value {
         json!({
             "id": format!("v-{project}"), "project_id": project, "name": project, "version_number": "1",
@@ -738,7 +688,6 @@ mod tests {
 
     #[test]
     fn a_shared_dependency_and_a_cycle_give_each_project_once() {
-        // a needs b and c, b needs c, c needs a again.
         let api = client(
             Fake::new()
                 .get("/project/a/version", listing(version("a", &[("b", "required"), ("c", "required")])))
@@ -749,7 +698,6 @@ mod tests {
         let resolution = api.resolve("a", GAME, &[]).unwrap();
         let ids: Vec<_> = resolution.picks.iter().map(|p| p.info.id.as_str()).collect();
         assert_eq!(ids, ["a", "b", "c"]);
-        // c was asked for by a first.
         assert_eq!(resolution.picks[2].needed_by.as_deref(), Some("a"));
         let projects_asked = api.http.log.borrow().iter().filter(|r| r.contains("/projects?ids=")).count();
         assert_eq!(projects_asked, 1);
@@ -776,7 +724,6 @@ mod tests {
         let api = client(
             Fake::new()
                 .get("/project/a/version", listing(version("a", &[("b", "required")])))
-                // Asked with the game version: nothing. Asked without: what exists.
                 .get("game_versions=", "[]")
                 .get("/project/b/version", fixture("versions_sodium_any.json"))
                 .get("/projects?ids=", projects(&["b"])),
@@ -823,7 +770,6 @@ mod tests {
             Fake::new()
                 .post("/version_files/update", latest)
                 .post("/version_files", current)
-                // What the client asks when the newest version is not a release.
                 .get("/project/AANobbMI/version", fixture("versions_sodium.json")),
         );
         let checks = api.updates(&[OLD_SODIUM.to_string(), UNKNOWN_FILE.to_string()], GAME).unwrap();
@@ -841,12 +787,10 @@ mod tests {
         match &checks[0].state {
             UpdateState::Newer { current, latest } => {
                 assert_eq!(current.version_number, "mc1.21-0.5.11");
-                // The installed one is a release: the newest beta is not offered, the newest release is.
                 assert_eq!(latest.version_number, "mc1.21.1-0.8.13-fabric");
             }
             other => panic!("{other:?}"),
         }
-        // A file Modrinth does not know gets no updates.
         assert_eq!(checks[1].state, UpdateState::Unknown);
     }
 
@@ -874,10 +818,8 @@ mod tests {
                 .get("/project/AANobbMI/version", serde_json::to_string(&versions).unwrap())
         };
         let hash = [OLD_SODIUM.to_string()];
-        // The installed release already runs on the game version asked: nothing to offer.
         let state = client(only_betas(GAME)).updates(&hash, GAME).unwrap().remove(0).state;
         assert_eq!(state, UpdateState::UpToDate);
-        // It runs on another one, and only betas exist for this one: it cannot follow with a release.
         let state = client(only_betas("1.20.1")).updates(&hash, GAME).unwrap().remove(0).state;
         assert!(matches!(state, UpdateState::NoVersionForGame { .. }), "{state:?}");
     }
@@ -912,7 +854,6 @@ mod tests {
             api.resolve("a", GAME, &["x".to_string()]),
             Err(Error::Incompatible { project: "A".into(), with: "X".into() })
         );
-        // Not installed: no clash.
         assert!(api.resolve("a", GAME, &[]).is_ok());
     }
 
@@ -920,7 +861,6 @@ mod tests {
     fn an_installed_mod_that_is_the_latest_is_up_to_date() {
         let checks = updates_with(fixture("current.json"));
         assert_eq!(checks[0].state, UpdateState::UpToDate);
-        // Whatever the state, the version Modrinth knows the file as comes with it; a file it does not know has none.
         assert_eq!(checks[0].current.as_ref().unwrap().project_id, "AANobbMI");
         assert_eq!(checks[1].current, None);
     }
@@ -950,7 +890,6 @@ mod tests {
         assert_eq!(hash.unwrap(), "a9993e364706816aba3e25717850c26c9cd0d89d");
     }
 
-    // Live: public metadata only, with the program's User-Agent.
     #[test]
     #[ignore = "uses the network"]
     fn live_discover_for_a_game_version() {

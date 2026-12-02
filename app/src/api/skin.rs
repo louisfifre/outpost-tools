@@ -1,9 +1,3 @@
-// The account's skin, read from Mojang with no sign-in: name -> UUID -> profile -> `textures` value -> skin PNG.
-// Kept under Outpost Tools' folder (`<root>/cache/skins`), so a second read works with no connection. An account with
-// no skin of its own gets the game's default skin for its UUID, read from the installed client jar, never embedded
-// (Mojang's usage guidelines forbid redistributing the game's textures; docs/research/launcher.md in the pack, 8-9).
-// The player's mesh is in `mesh`. Nothing here draws, signs in or reads a token.
-
 pub mod mesh;
 
 use std::{
@@ -17,13 +11,10 @@ use serde_json::{Value, json};
 
 #[derive(Debug, PartialEq)]
 pub enum FetchError {
-    /// The server answered that there is nothing there (404, or 204 with no body).
     NotFound,
-    /// Anything else: no connection, a timeout, a refusal (rate limit included).
     Unreachable(String),
 }
 
-/// Where bytes come from. Tests give fixtures; the program gives `Http`.
 pub trait Fetch {
     fn get(&self, url: &str) -> Result<Vec<u8>, FetchError>;
 }
@@ -65,11 +56,9 @@ impl Fetch for Http {
 pub enum SkinError {
     InvalidName,
     NoSuchAccount,
-    /// Mojang could not be reached and nothing is kept for this name.
     Offline(String),
     BadData(String),
     Io(String),
-    /// The account has no skin of its own and the game's client jar is not known or lacks the default skin.
     NoDefaultSkin(String),
 }
 
@@ -89,27 +78,20 @@ impl std::fmt::Display for SkinError {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Skin {
     pub name: String,
-    /// 32 lowercase hex digits, no dashes, as Mojang writes it.
     pub uuid: String,
     pub slim: bool,
-    /// The PNG file as is: 64x64, or the old 64x32.
     pub png: Vec<u8>,
-    /// True when the account has no skin of its own and `png` is the game's default one.
     pub is_default: bool,
 }
 
-/// Mojang's names are 3 to 16 of A-Z a-z 0-9 _ ; the check also keeps the name safe as a file name.
 fn valid_name(name: &str) -> bool {
     (1..=16).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-/// Reads the skin from Mojang and keeps it. If Mojang cannot be reached, the kept one is returned; if none is
-/// kept either, `Offline`. `client_jar` is the game's client jar, only used for an account with no skin of its own.
 pub fn load(root: &Path, name: &str, fetch: &dyn Fetch, client_jar: Option<&Path>) -> Result<Skin, SkinError> {
     if !valid_name(name) {
         return Err(SkinError::InvalidName);
     }
-    // Any "unreachable" answer, the skin's own download included, falls back to the kept copy.
     match fetch_profile(name, fetch).and_then(|profile| {
         let png = match &profile.skin_url {
             Some(url) => Some(fetch.get(url).map_err(|e| match e {
@@ -132,7 +114,6 @@ pub fn load(root: &Path, name: &str, fetch: &dyn Fetch, client_jar: Option<&Path
     }
 }
 
-/// What a previous `load` kept for this name, with no network. None if nothing is kept.
 pub fn cached(root: &Path, name: &str, client_jar: Option<&Path>) -> Option<Skin> {
     if !valid_name(name) {
         return None;
@@ -146,7 +127,6 @@ pub fn cached(root: &Path, name: &str, client_jar: Option<&Path>) -> Option<Skin
     };
     let png = if meta["own_skin"].as_bool()? {
         let png = fs::read(cache_file(root, name, "png")).ok()?;
-        // A pair torn by a crash between the two renames does not match: nothing is kept, rather than a wrong skin.
         if meta["png_sum"].as_str()? != checksum(&png) {
             return None;
         }
@@ -192,8 +172,7 @@ fn fetch_json(fetch: &dyn Fetch, url: &str) -> Result<Value, SkinError> {
     serde_json::from_slice(&bytes).map_err(|e| SkinError::BadData(e.to_string()))
 }
 
-/// The session server's profile: its `textures` property is base64 of a JSON that holds the skin's URL and, for
-/// slim arms, `"metadata": {"model": "slim"}` (https://minecraft.wiki/w/Mojang_API, read 2026-11-25).
+// https://minecraft.wiki/w/Mojang_API
 fn parse_profile(profile: &Value, uuid: String) -> Result<Profile, SkinError> {
     let name = profile["name"].as_str().ok_or_else(|| SkinError::BadData("no name in the profile".into()))?;
     let textures = profile["properties"]
@@ -218,7 +197,6 @@ fn cache_file(root: &Path, name: &str, ext: &str) -> PathBuf {
     root.join("cache").join("skins").join(format!("{}.{ext}", name.to_ascii_lowercase()))
 }
 
-/// FNV-1a, enough to tell a PNG from the one the metadata was written for.
 fn checksum(bytes: &[u8]) -> String {
     let mut hash: u64 = 0xcbf29ce484222325;
     for b in bytes {
@@ -227,8 +205,6 @@ fn checksum(bytes: &[u8]) -> String {
     format!("{hash:016x}")
 }
 
-/// Both files are written under temporary names, then renamed in; the metadata holds the PNG's checksum, so a crash
-/// between the two renames is noticed by `cached` and never gives a skin with the wrong arms.
 fn store(root: &Path, profile: &Profile, png: Option<&[u8]>) -> Result<(), SkinError> {
     let io = |e: io::Error| SkinError::Io(e.to_string());
     fs::create_dir_all(root.join("cache").join("skins")).map_err(io)?;
@@ -260,7 +236,6 @@ fn store(root: &Path, profile: &Profile, png: Option<&[u8]>) -> Result<(), SkinE
     result.map_err(io)
 }
 
-/// (width, height) of a PNG, read from its header alone. A skin is 64x64 or the old 64x32.
 pub fn png_size(png: &[u8]) -> Result<(u32, u32), SkinError> {
     if png.len() < 24 || png[..8] != [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A] || &png[12..16] != b"IHDR" {
         return Err(SkinError::BadData("not a PNG".into()));
@@ -273,10 +248,6 @@ pub fn png_size(png: &[u8]) -> Result<(u32, u32), SkinError> {
     }
 }
 
-/// A skin's pixels, as 8-bit RGBA rows. The picture mere-png reads in `native/` holds stored and fixed-Huffman blocks
-/// only, and the PNGs Mojang serves are compressed with dynamic ones, so the face of a real account was never drawn:
-/// the pixels are read here, where `miniz_oxide` (already the zip's inflate) reads every kind of block.
-/// Not interlaced, 8 bits a channel: RGBA, RGB or a palette (with its transparency), which is what skins are.
 pub fn rgba(png: &[u8]) -> Result<(u32, u32, Vec<u8>), SkinError> {
     let bad = |why: &str| SkinError::BadData(format!("the skin's picture: {why}"));
     let (w, h) = png_size(png)?;
@@ -308,7 +279,6 @@ pub fn rgba(png: &[u8]) -> Result<(u32, u32, Vec<u8>), SkinError> {
     if rows.len() != (stride + 1) * h as usize {
         return Err(bad("the pixels are not the picture's size"));
     }
-    // The five row filters, each reading the pixel before, the row above and the one above that.
     let mut raw = vec![0u8; stride * h as usize];
     for y in 0..h as usize {
         let (filter, line) = (rows[y * (stride + 1)], &rows[y * (stride + 1) + 1..(y + 1) * (stride + 1)]);
@@ -346,22 +316,13 @@ pub fn rgba(png: &[u8]) -> Result<(u32, u32, Vec<u8>), SkinError> {
     Ok((w, h, out))
 }
 
-// ---- default skins ----
-
-/// The nine default skins' file names, alphabetical.
 const DEFAULT_NAMES: [&str; 9] = ["alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny", "zuri"];
 
-/// The UUID's 32 hex digits, lowercase, from the form with or without dashes.
 pub fn normalize_uuid(text: &str) -> Option<String> {
     let hex = text.replace('-', "").to_ascii_lowercase();
     (hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then_some(hex)
 }
 
-/// Which default skin an account with no skin of its own gets: (file name, slim arms).
-/// TO VALIDATE: the rule is `floorMod(uuid.hashCode(), 18)` into the game's list of 18 (slim ones first, then wide
-/// ones, each in the order of DEFAULT_NAMES), as remembered from the game's code (DefaultPlayerSkin, 1.20.2 and
-/// after). No source was read for it: neither minecraft.wiki's Skin page (read 2026-11-25) nor this session's
-/// tools gave it. Check against the decompiled client, or an account known to get a given default skin.
 pub fn default_skin_for(uuid: &str) -> Option<(&'static str, bool)> {
     let hex = normalize_uuid(uuid)?;
     let msb = u64::from_str_radix(&hex[..16], 16).ok()?;
@@ -373,12 +334,11 @@ pub fn default_skin_for(uuid: &str) -> Option<(&'static str, bool)> {
     Some((DEFAULT_NAMES[index % 9], index < 9))
 }
 
-/// The path of a default skin inside the client jar.
 fn default_skin_entry(name: &str, slim: bool) -> String {
     format!("assets/minecraft/textures/entity/player/{}/{name}.png", if slim { "slim" } else { "wide" })
 }
 
-/// The default skin for this UUID and its arms, read from the client jar.
+// Mojang's usage guidelines forbid redistributing the game's textures: the default skin is read from the client jar, never embedded.
 pub fn read_default_skin(client_jar: &Path, uuid: &str) -> Result<(Vec<u8>, bool), SkinError> {
     let (name, slim) = default_skin_for(uuid).ok_or_else(|| SkinError::BadData("the id is not a UUID".into()))?;
     let no = |why: String| SkinError::NoDefaultSkin(why);
@@ -392,8 +352,6 @@ pub fn read_default_skin(client_jar: &Path, uuid: &str) -> Result<(Vec<u8>, bool
     Ok((png, slim))
 }
 
-/// The newest client jar in a Prism `libraries` folder (`com/mojang/minecraft/<v>/minecraft-<v>-client.jar`).
-/// Versions are compared as dotted numbers.
 pub fn find_client_jar(libraries: &Path) -> Option<PathBuf> {
     let key = |v: &str| v.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
     let base = libraries.join("com").join("mojang").join("minecraft");

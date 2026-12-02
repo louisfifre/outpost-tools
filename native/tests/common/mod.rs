@@ -1,6 +1,3 @@
-//! What every test of the native launcher shares: Home over the preview's app, answered by a fake through an
-//! inline bridge. Nothing here builds the real api: a test never starts Prism, Java, a server or a script.
-
 #![allow(dead_code)]
 
 use std::path::PathBuf;
@@ -22,7 +19,6 @@ pub fn out_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
 }
 
-/// The profile of the fixture that has a server address to join, for the tests of the locked fields.
 pub fn with_server_profile(api: &FakeApi) {
     let mut v = serde_json::from_str::<Value>(&serde_json::to_string(&api_get(api, "/api/profiles")).unwrap()).unwrap();
     v["profiles"][1]["open"] = json!({"kind": "server", "target": "localhost"});
@@ -30,7 +26,6 @@ pub fn with_server_profile(api: &FakeApi) {
 }
 
 pub fn api_get(api: &FakeApi, path: &str) -> Value {
-    // The fake answers a GET like any backend: ask it.
     use outpost_tools::bridge::Backend;
     serde_json::from_slice(&api.ask("GET", path, b"").body).unwrap()
 }
@@ -39,7 +34,6 @@ pub fn home_over(api: Arc<FakeApi>) -> LauncherHome {
     LauncherHome::new(Bridge::inline(api), Calendar::fixed())
 }
 
-/// A Home that has taken its first answers, for the pictures that are not of the full app.
 pub fn loaded_home(api: Arc<FakeApi>) -> LauncherHome {
     use preview::Home;
     let mut h = home_over(api);
@@ -58,7 +52,6 @@ pub struct Rig {
 }
 
 impl Rig {
-    /// The app at `w` x `h` (raised to the window's least), the clock at 1.0, its first two frames built.
     pub fn new(w: u32, h: u32, dark: bool) -> Rig {
         Rig::with_api(Arc::new(fixture()), w, h, dark, true)
     }
@@ -67,7 +60,6 @@ impl Rig {
         Rig::with_backend(api.clone(), api, w, h, dark, frames)
     }
 
-    /// The same over any backend, the real api for one: `api` is then only what the rig's fake-reading helpers see.
     pub fn with_backend(backend: Arc<dyn Backend>, api: Arc<FakeApi>, w: u32, h: u32, dark: bool, frames: bool) -> Rig {
         let theme = if dark { Theme::dark() } else { Theme::light() };
         let (pw, ph) = preview::min_size_px((w, h));
@@ -94,7 +86,6 @@ impl Rig {
         self.app.frame(&mut self.r, 0.0);
     }
 
-    /// Moves the clock on by `seconds`, one frame at each second of it, so that every poll that falls due is taken.
     pub fn wait(&mut self, seconds: f64) {
         let to = self.clock + seconds;
         while self.clock < to {
@@ -134,7 +125,6 @@ impl Rig {
         self.frame();
     }
 
-    /// Selects everything in the field under the pointer (a triple click), then types over it.
     pub fn type_into(&mut self, id: Id, words: &str) {
         let r = self.rect(id);
         self.click_n(centre(r), 3);
@@ -169,19 +159,16 @@ impl Rig {
     }
 }
 
-/// A press on a line of Home, on its name's side: away from its button, which has a press of its own.
 pub fn click_line(rig: &mut Rig, line: Id) {
     let r = rig.rect(line);
     rig.click_at(Vec2::new(r.x + 24.0, r.y + r.h / 2.0));
 }
 
-/// Opens the page of the profile `id` by a press on its line.
 pub fn open_profile(rig: &mut Rig, id: &str) {
     let row = rig.home().ids().rows.iter().find(|r| r.profile == id).expect("the profile is listed").row;
     click_line(rig, row);
 }
 
-/// Opens the server's page by a press on its line.
 pub fn open_server(rig: &mut Rig) {
     let row = rig.home().ids().server_row;
     click_line(rig, row);
@@ -199,8 +186,6 @@ pub fn rect_is(r: Rect, x: f32, y: f32, w: f32, h: f32, what: &str) {
     assert!((r.x - x).abs() < 0.01 && (r.y - y).abs() < 0.01 && (r.w - w).abs() < 0.01 && (r.h - h).abs() < 0.01, "{what}: {r:?} != ({x}, {y}, {w}, {h})");
 }
 
-/// The fixture with the board's other two profiles (A1): one a fortnight ago with no mods, and one with a name too long
-/// for its line, played last month.
 pub fn board_api() -> Arc<FakeApi> {
     let api = Arc::new(fixture());
     let mut v = api_get(&api, "/api/profiles");

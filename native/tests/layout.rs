@@ -1,6 +1,3 @@
-//! The layout of Home against the page's numbers (every one names its index.html rule): the two parts fill the
-//! window continuously, with no switch, and nothing is cut or overlaps.
-
 mod common;
 
 use std::sync::Arc;
@@ -12,7 +9,6 @@ use mere_math::{Rect, Vec2};
 use mere_ui::Theme;
 use preview::{BAR_H, Mode, PreviewState, picture_with_home};
 
-/// Home alone in its pane (no raise to the window's least), `w` x `h` as the window.
 fn home_at(w: f32, h: f32) -> (mere_ui::Ui, outpost_tools::HomeIds, mere_draw::DrawList) {
     let mut home = loaded_home(Arc::new(fixture()));
     let state = PreviewState { mode: Mode::Home, reduce_motion: true, ..PreviewState::default() };
@@ -20,9 +16,6 @@ fn home_at(w: f32, h: f32) -> (mere_ui::Ui, outpost_tools::HomeIds, mere_draw::D
     (ui, home.ids().clone(), list)
 }
 
-/// L1: side by side from the stack's width (860) to 2560, one rule and no switch: two minmax(0, 1fr) and a gap of 48, the
-/// page's padding of 28 (side), the top of the preview's page (10) under the bar (40), and the cap of 880 (board A1)
-/// for the two together, centred beyond it.
 #[test]
 fn l1_side_by_side_up_to_the_cap() {
     for w in 860..=2560 {
@@ -37,8 +30,6 @@ fn l1_side_by_side_up_to_the_cap() {
     }
 }
 
-/// L1b: under the stack's width the two parts are one column as wide as the page's padding leaves (board A3), the
-/// servers under the profiles `gap-wide` below them, and nothing overlaps.
 #[test]
 fn l1b_stacked_in_a_narrow_window() {
     use mere_ui::tokens::GAP_WIDE;
@@ -50,10 +41,6 @@ fn l1b_stacked_in_a_narrow_window() {
     }
 }
 
-/// L4: at 1400 x 940, the rows in the kit's measures (board A1). The two columns are at their cap of 880, centred
-/// (260 px of room on each side), two parts of 416. A section is its rule, a head as tall as an underlined action's
-/// line with `gap` above and below, and `inset-hair`; a row has `inset` all round, pulled `inset` out on each side, its
-/// two lines (the name's 19.5 and the small line's 16.5) taller than its square button, which ends at the part's edge.
 #[test]
 fn l4_the_numbers_at_1400() {
     use outpost_tools::home::COLUMNS_GAP;
@@ -65,8 +52,6 @@ fn l4_the_numbers_at_1400() {
     assert!((section.x - left).abs() < 0.01 && (section.y - top).abs() < 0.01 && (section.w - part).abs() < 0.01, "profiles section: {section:?}");
     let head = 2.0 * GAP + mere_ui::BODY_LINE + 2.0 * INSET_HAIR;
     let below = top + FRAME + head + INSET_HAIR;
-    // The last action of each head ends at its part's right edge, in the head's line: the profiles' is From a file,
-    // with New profile before it.
     let (new_profile, from_file, new_server) = (r(ids.new_profile), r(ids.from_file), r(ids.new_server));
     assert!((from_file.x + from_file.w - (left + part)).abs() < 0.01, "{from_file:?}");
     assert!(new_profile.x + new_profile.w <= from_file.x && (new_profile.y - from_file.y).abs() < 0.01, "{new_profile:?} {from_file:?}");
@@ -88,7 +73,6 @@ fn texts(list: &mere_draw::DrawList) -> Vec<(Vec2, String)> {
     list.cmds.iter().filter_map(|c| if let mere_draw::Cmd::Text { at, text, .. } = c { Some((*at, text.clone())) } else { None }).collect()
 }
 
-/// L4 (cont.): the name starts at the column, x 260 at 1400.
 #[test]
 fn l4_the_name_starts_at_the_column() {
     let (_, _, list) = home_at(1400.0, 940.0);
@@ -96,7 +80,6 @@ fn l4_the_name_starts_at_the_column() {
     assert!((name.0.x - 260.0).abs() < 0.01, "{:?}", name.0);
 }
 
-/// L5: nothing clipped or overlapped, at every width the pictures use and a short height.
 #[test]
 fn l5_nothing_is_clipped_or_overlapped() {
     for (w, h) in [(1000.0, 940.0), (1200.0, 940.0), (1400.0, 940.0), (1920.0, 940.0), (1400.0, 600.0)] {
@@ -109,7 +92,6 @@ fn l5_nothing_is_clipped_or_overlapped() {
             assert!(r.x >= 20.0 - 0.01 && r.x + r.w <= w - 20.0 + 0.01, "{w}x{h}: {r:?} leaves the page's margins");
         }
         let said = texts(&list);
-        // A title is drawn one glyph at a time (its letter spacing).
         let all: String = said.iter().map(|(_, t)| t.as_str()).collect();
         for name in ["Exploration", "Atelier", "Dev server", "PROFILES", "SERVERS", "New profile", "New server"] {
             assert!(all.contains(name), "{w}x{h}: {name} is cut or missing");
@@ -117,13 +99,9 @@ fn l5_nothing_is_clipped_or_overlapped() {
     }
 }
 
-/// L6: a short window with the server's page open and its note long: the content scrolls, and its end brings the
-/// server folder's "Open" wholly inside the pane.
 #[test]
 fn l6_a_short_window_scrolls_to_its_end() {
     let mut rig = Rig::new(1400, 600, true);
-    // At this size the two parts just fit (the server's ends at 582 of 600, the preview's top being 10 and not the page's 24):
-    // the server's note, which says why a start was refused, is what makes the content taller than the window.
     let why = "The Minecraft EULA is not accepted: read it, then set eula=true in the server's folder, and start the server again. ".repeat(3);
     rig.api.set_post("/api/server/start", 412, serde_json::json!({ "error": why }));
     let start = rig.home().ids().server_play;
@@ -140,8 +118,6 @@ fn l6_a_short_window_scrolls_to_its_end() {
     rig.write("home_1400x600_scrolled.png");
 }
 
-/// L7: the account in the bar, whole in Home from 1000 to 1920 (a window raised to 1000 at the least), at the right, its
-/// button ending `GAP` before the window's buttons; and in the preview tool once its views leave it the room.
 #[test]
 fn l7_the_account_before_the_window_buttons() {
     use mere_ui::tokens::GAP;
@@ -151,13 +127,11 @@ fn l7_the_account_before_the_window_buttons() {
         let (button, ends, strip) = (rig.rect(rig.app.ids().account), rig.rect(rig.app.ids().ends[0]), rig.rect(rig.app.ids().strip));
         assert!((button.x + button.w + GAP - ends.x).abs() < 0.5, "{w}: the button {button:?} and the window's buttons at {}", ends.x);
         assert!(button.x >= strip.x + strip.w, "{w}: after the tools");
-        // The button's padding (8), its face (16) and the gap after it (8), then the name.
         assert!((at.0.x - (button.x + 32.0)).abs() < 0.5, "{w}: {} for {}", at.0.x, button.x + 32.0);
         assert_eq!(rig.colour_of("PlayerOne"), Some(rig.theme.muted));
         let brand = rig.rect(rig.app.ids().brand);
         assert!(brand.x + brand.w <= strip.x, "{w}: the brand holds the cube and the name only");
     }
-    // The preview tool gives the account up before any of its views: gone at 1000, whole at 1920.
     for (w, shown) in [(1000, false), (1920, true)] {
         let mut rig = Rig::new(w, 940, true);
         rig.app.state_mut().mode = Mode::Preview;
@@ -166,7 +140,6 @@ fn l7_the_account_before_the_window_buttons() {
     }
 }
 
-/// L9: a window asked smaller than the least is raised to it (the preview's MIN_SIZE, derived from its panels and bar).
 #[test]
 fn l9_a_small_window_is_raised_to_the_least() {
     let least = (preview::MIN_SIZE.0.ceil() as u32, preview::MIN_SIZE.1.ceil() as u32);
@@ -176,7 +149,6 @@ fn l9_a_small_window_is_raised_to_the_least() {
     assert_eq!(rig.rect(ids.bar).w, least.0 as f32);
 }
 
-/// L8: the preview tool in the launcher keeps the panels where the preview has them. Skipped without the data.
 #[test]
 fn l8_the_preview_tool_keeps_its_panels() {
     let dir = std::path::PathBuf::from(std::env::var_os("PREVIEW_DATA_DIR").unwrap_or_default());
@@ -198,7 +170,6 @@ fn l8_the_preview_tool_keeps_its_panels() {
         app.frame(&mut r, 0.0);
         let ids = app.ids().clone();
         let (l, rt) = (app.ui().rect(ids.left).unwrap(), app.ui().rect(ids.right).unwrap());
-        // The widths are the preview's own plan (natural widths, shrunk once the map is at its least).
         let plan = preview::panels::plan(w as f32, [true, true], [None, None]);
         let gap = preview::panels::GAP;
         rect_is(l, gap, 50.0, plan.widths[0], h as f32 - 72.0, &format!("left at {w}"));

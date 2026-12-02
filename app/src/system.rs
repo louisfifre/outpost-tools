@@ -1,6 +1,3 @@
-// What the launcher reads from Windows: the processes running (Prism, the game, the dev server) and whether one
-// of them shows a window yet, and how it starts programs, with or without a console of their own.
-
 use std::{
     fs,
     os::windows::process::CommandExt,
@@ -14,7 +11,6 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::{EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible},
 };
 
-// A program started by the launcher shows no console unless it is meant to be read.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 
@@ -24,11 +20,9 @@ pub struct Proc {
     // Lower case, as Windows compares names and paths.
     pub name: String,
     pub cmd: String,
-    // Seconds since 1970.
     pub started: u64,
 }
 
-// Every process with its command line: one look at the machine, taken each time a question needs it.
 pub fn processes(system: &mut System) -> Vec<Proc> {
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always));
     system
@@ -44,8 +38,6 @@ pub fn processes(system: &mut System) -> Vec<Proc> {
         .collect()
 }
 
-// Whether a process shows a window of its own on screen: what .NET calls its main window, a visible window that
-// belongs to no other. The game has one once it has loaded.
 pub fn has_window(pid: u32) -> bool {
     struct Search {
         pid: u32,
@@ -69,26 +61,20 @@ pub fn has_window(pid: u32) -> bool {
     search.found
 }
 
-// A program with no window of its own (the preview's server, a command sent to the dev server).
 pub fn hidden(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut command = Command::new(program);
     command.creation_flags(CREATE_NO_WINDOW);
     command
 }
 
-// A program in a console window of its own, where its log scrolls and its commands are typed: the dev server.
 pub fn in_console(program: &str, args: &[&str], dir: &Path) -> std::io::Result<Child> {
     Command::new(program).args(args).current_dir(dir).creation_flags(CREATE_NEW_CONSOLE).spawn()
 }
 
-// A program shown as the person would start it: a folder in the Explorer, the game through Prism.
 pub fn start(program: impl AsRef<std::ffi::OsStr>, args: &[&str]) -> std::io::Result<()> {
     Command::new(program).args(args).spawn().map(|_| ())
 }
 
-// Windows' own "open file" dialog: one file chosen, None when the person cancels. `filter_label` and `pattern` make
-// the one entry of the type list ("Profile files (*.mrpack)", "*.mrpack"). It needs no program and no script: the
-// call is made from whichever thread the request runs on, so COM is started on it for the dialog's shell parts.
 pub fn open_file_dialog(title: &str, filter_label: &str, pattern: &str) -> Option<PathBuf> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::{
@@ -126,9 +112,6 @@ pub fn open_file_dialog(title: &str, filter_label: &str, pattern: &str) -> Optio
     let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
     Some(PathBuf::from(std::ffi::OsString::from_wide(&buffer[..end])))
 }
-// True for the first launcher. A second one brings the first one's window to the front and gives up: Windows
-// keeps a named lock while the first runs, and the first wrote where its window is. The name is the same for both
-// launchers (the page's and the native one): they never run together.
 pub fn only_one(data: &Path) -> bool {
     use windows_sys::Win32::{
         Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
@@ -155,9 +138,6 @@ pub fn only_one(data: &Path) -> bool {
     false
 }
 
-// The local calendar day, as days since 1970-01-01, of a time in milliseconds since 1970: what the page's
-// `new Date(t).setHours(0, 0, 0, 0)` sees. Windows converts the instant to the zone's wall clock; the day count is
-// then plain calendar arithmetic (Howard Hinnant's days_from_civil). A time Windows cannot convert counts as UTC.
 pub fn local_day(ms: i64) -> i64 {
     use windows_sys::Win32::{
         Foundation::{FILETIME, SYSTEMTIME},

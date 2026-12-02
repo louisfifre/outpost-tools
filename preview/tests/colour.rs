@@ -1,4 +1,3 @@
-//! The pieces of the map that need no data: the regex-free matcher, the number and name formats, the look.
 
 use mere_math::Vec2;
 use preview::colour::{Alt, biome_colour, hash_of, hsl_to_rgb, structure_colour, underground};
@@ -12,7 +11,6 @@ fn c1_in_order_parts_match_like_a_dot_star() {
     assert!(deep_ocean.matches("deep_lukewarm_ocean"));
     assert!(!deep_ocean.matches("ocean_deep"));
     assert!(!deep_ocean.matches("deep"));
-    // The word after the first one may be found later in the text, and the first may occur twice.
     assert!(Alt(&["a", "b"]).matches("xaxaxb"));
     assert!(!Alt(&["aa", "b"]).matches("xaxbxa"));
 }
@@ -23,7 +21,6 @@ fn c2_the_word_boundary_of_mines() {
     assert!(mines.matches("abandoned_mines"));
     assert!(mines.matches("mines x"));
     assert!(!mines.matches("mines_x"));
-    // A later occurrence may be the one that ends a word, as a regular expression would find.
     assert!(mines.matches("mines_x mines"));
 }
 
@@ -77,9 +74,7 @@ fn c6_colour_primitives() {
     assert_eq!(hsl_to_rgb(0.0, 100.0, 50.0), [255, 0, 0]);
     assert!(underground("terralith:underground/x", None) && underground("a:b", Some("underground_structures")));
     assert!(underground("minecraft:stronghold", None) && !underground("minecraft:village_plains", Some("surface_structures")));
-    // Villages are green, mines are the underground family, whatever the set says of the rest.
     let village = structure_colour("minecraft:village_plains", Some("minecraft:villages"));
     assert!(village[1] > village[0] && village[1] > village[2], "{village:?}");
-    // An id with no colon has no name to read: the page tests "undefined", which no family matches.
     let _ = biome_colour("nocolon");
 }

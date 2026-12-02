@@ -1,5 +1,3 @@
-//! Home > Profiles > From a file over the fake api: the file window is never opened, nothing is read or installed.
-
 mod common;
 
 use std::sync::Arc;
@@ -20,7 +18,6 @@ fn sample_rig() -> Rig {
     rig_with(api)
 }
 
-/// Presses From a file on Home and lets the answers come back.
 fn press_from_a_file(rig: &mut Rig) {
     let id = rig.home().ids().from_file;
     rig.click(id);
@@ -36,7 +33,6 @@ fn on_screen(rig: &Rig) -> Vec<String> {
     rig.texts().into_iter().map(|t| t.1).collect()
 }
 
-/// Everything said, as one run of letters: the title line and headings are drawn one letter at a time.
 fn all(rig: &Rig) -> String {
     rig.texts().iter().map(|t| t.1.as_str()).collect()
 }
@@ -49,7 +45,6 @@ fn from_a_file_opens_the_page_and_asks_for_the_file() {
     assert_eq!(rig.home().page(), Some(&Page::FromFile));
     assert!(all(&rig).contains(text::FROM_FILE_TITLE), "the title line");
     assert_eq!(rig.api.count("POST", "/api/profiles/pick"), 1);
-    // The file chosen is the one that is read.
     assert_eq!(rig.api.last_body("POST", "/api/profiles/read").unwrap()["path"], "C:\\Code\\sample-pack.mrpack");
 }
 
@@ -70,9 +65,7 @@ fn the_read_pack_shows_its_name_what_it_says_and_its_mods() {
     for words in ["Version 1.0.0 \u{b7} Minecraft 1.21.10 \u{b7} Fabric", "3 mods", "sodium", "lithium", "iris", "Add Sample Pack", text::CHOOSE_ANOTHER] {
         assert!(rig.says(words), "the page says {words:?}: {shown:?}");
     }
-    // The title line and the heading are drawn letter by letter.
     assert!(all(&rig).contains("Sample Pack"), "the pack's name: {shown:?}");
-    // Choose another file asks for the window again.
     press(&mut rig, text::CHOOSE_ANOTHER);
     assert_eq!(rig.api.count("POST", "/api/profiles/pick"), 2);
     rig.write("from_file_read.png");
