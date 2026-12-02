@@ -56,7 +56,7 @@ pub enum Level {
 /// the eye does not miss at that distance (the page does the same).
 pub const COARSE_MOST: usize = 512;
 /// The most columns a side the fine blocks keep: the widest map the preview makes (32,768 blocks at one sample
-/// every 16), so each of its samples is a column. Measured on that map (2026-11-18, `examples/relief_measure.rs`,
+/// every 16), so each of its samples is a column. Measured on that map (2026-11-18,
 /// a Radeon RX 7900 XT at 120 frames a second): 50 million vertices, 1.4 GB of meshes, 1.2 s to build and send them,
 /// 4 to 5 ms of the card a frame. A wider map would be thinned for the fine blocks too.
 pub const FINE_MOST: usize = 2048;
