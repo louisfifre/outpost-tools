@@ -1,4 +1,3 @@
-//! Every sentence the demo shows, in one place, so wording changes touch one file.
 
 use preview::world::World;
 
@@ -6,7 +5,6 @@ pub const WINDOW_TITLE: &str = "Relief";
 pub const TITLE: &str = "Relief";
 pub const HINT: &str = "Drag to turn, wheel to zoom";
 
-/// A whole number as the page writes it: thousands separated by commas, the minus sign in front.
 pub fn num(v: i64) -> String {
     let digits = v.unsigned_abs().to_string();
     let mut out = String::new();
@@ -22,7 +20,6 @@ pub fn num(v: i64) -> String {
     out
 }
 
-/// The page's caption under its map, minus the grid's square and the cross: the area first, north up.
 pub fn area(w: &World) -> String {
     let blocks = num(w.span() as i64);
     format!("{blocks} \u{d7} {blocks} blocks, north up.")
@@ -41,7 +38,6 @@ pub fn heights(w: &World) -> String {
     format!("Heights {} to {}, sea at {}", num(lo.into()), num(hi.into()), num(w.sea_level as i64))
 }
 
-/// The page's figure: biomes met, "of" all those the generator can place when the file says so.
 pub fn biomes(w: &World) -> String {
     match w.biome_total {
         Some(total) => format!("Biomes present {} of {}", num(w.biomes.len() as i64), num(total as i64)),

@@ -1,7 +1,3 @@
-//! relief <data-dir> [--shot out.png --size WxH --scale S]
-//!
-//! Without --shot, opens a window. With it, draws one frame offscreen, writes the PNG and exits: the same
-//! frame the window would show.
 
 mod text;
 mod view;
