@@ -1,15 +1,3 @@
-// The routes the first start's Prism and Sign in steps call: whether Prism is there and has an account, what its
-// download would weigh, the download itself and its stop, and Prism's window opened for the sign-in. The work is
-// prism_portable.rs's and java.rs's; this only keeps one download at a time and says how far it is, as java_setup.rs
-// does for Java. Nothing here runs unless a POST from the page's own origin asks for it.
-//
-//   GET  /api/prism/found     -> {found, accounts}   files only, never the network: what the app reads at its start
-//   GET  /api/prism           -> {state: found | missing | downloading | failed, ..., accounts, running}
-//                                may ask GitHub for the size (a few kilobytes, never the zip)
-//   POST /api/prism/download  -> starts the download of the portable Prism (standalone only)
-//   POST /api/prism/stop      -> stops it
-//   POST /api/prism/sign-in   -> opens Prism's window: with no account its first-start wizard shows the sign-in
-
 use std::{
     fs,
     panic::{self, AssertUnwindSafe},
@@ -26,26 +14,21 @@ use super::java::{self, Progress, Stage};
 use super::prism_portable::{self, Arch, Http, Layout, PINNED_VERSION, PrismRelease};
 use super::{Api, Failure, Reply, append_log, profiles, system};
 
-// Where the zip waits while it downloads, below the data folder: removed whatever happened.
 const ARCHIVE_DIR: &str = "prism.download";
 
 enum Job {
     Idle,
     Running { stage: Stage, done: u64, total: u64, stop: Arc<AtomicBool> },
-    // Why the last download failed, said once.
     Failed(String),
 }
 
-// One download for the whole program: the page asks it again by its state, so nothing else must know of it.
 static JOB: Mutex<Job> = Mutex::new(Job::Idle);
-// What GitHub offered, kept once it answered so the size is asked once.
 static PLAN: Mutex<Option<PrismRelease>> = Mutex::new(None);
 
 fn lock<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-// What a stop unwinds with, so that java.rs's download loop ends without a way to be told to.
 struct Stopped;
 
 fn stage_name(stage: Stage) -> &'static str {
@@ -57,8 +40,6 @@ fn stage_name(stage: Stage) -> &'static str {
 }
 
 impl Api {
-    // Whether Prism is there, from the files alone: the portable copy's own file alone, the pack's Prism found by its
-    // scripts beside a pack.
     fn prism_found(&self) -> bool {
         if self.is_standalone() {
             return prism_portable::installed_version(self.data()).is_some();
@@ -66,7 +47,6 @@ impl Api {
         self.prism_paths().is_ok()
     }
 
-    // What every answer carries: how many accounts Prism holds, and whether a Prism process runs.
     fn prism_answer(&self, mut body: Value) -> Reply {
         let running = profiles::prism_running(&mut self.live());
         body["accounts"] = json!(self.prism_accounts().len());
@@ -111,7 +91,6 @@ impl Api {
     }
 
     pub(super) fn prism_download(&self) -> Reply {
-        // The pack has its own Prism: nothing of this program's is downloaded beside it.
         if !self.is_standalone() {
             return Reply::empty(409);
         }
@@ -150,7 +129,6 @@ impl Api {
         Reply::empty(200)
     }
 
-    // Stops the download: whatever it had is removed by the thread as it ends, nothing is kept.
     pub(super) fn prism_stop(&self) -> Reply {
         if let Job::Running { stop, .. } = &*lock(&JOB) {
             stop.store(true, Ordering::Relaxed);
@@ -158,12 +136,10 @@ impl Api {
         Reply::empty(200)
     }
 
-    // Opens Prism's window on its data. Prism has no command that opens its sign-in: its first-start wizard shows it
-    // when no account is valid.
+    // Prism has no command that opens its sign-in: its first-start wizard shows it when no account is valid.
     pub(super) fn prism_sign_in(&self) -> Result<Reply, Failure> {
         let paths = self.prism_paths()?;
         if self.is_standalone() {
-            // The data folder may have been removed since the download: the wizard must still show only the sign-in.
             prism_portable::preset_settings(&Layout::new(self.data()).data_dir)?;
         }
         let args: Vec<&str> = paths.args.iter().map(String::as_str).collect();
@@ -190,7 +166,6 @@ fn fetch_and_install(root: &Path, release: &PrismRelease, stop: &AtomicBool) -> 
 mod tests {
     use super::*;
 
-    // A single account, in the shape of Prism's accounts.json, with tokens that are made up.
     const ACCOUNT: &str = r#"{"accounts":[{"active":true,"profile":{"id":"a1","name":"PlayerOne"},"type":"MSA","ygg":{"token":"FAKE-TOKEN"}}],"formatVersion":3}"#;
 
     fn temp(name: &str) -> PathBuf {
@@ -263,8 +238,6 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    // Reads GitHub and downloads Prism's zip into the folder `OUTPOST_TRY_DATA` names, through the functions the
-    // route's thread uses. It starts nothing. Run on purpose: `cargo test --lib real_prism -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn real_prism_downloads_into_a_scratch_folder() {

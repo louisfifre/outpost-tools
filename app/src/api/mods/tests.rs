@@ -5,8 +5,6 @@ use super::*;
 const ORIGIN: &str = "native://test";
 const GAME: &str = "26.3";
 
-// A Prism with one instance, "exploration", on 26.3 with Fabric 0.18.2, in a folder of its own; the world outside is
-// a table. Nothing reads the network or the machine's own Prism.
 struct World {
     api: Api,
     root: PathBuf,
@@ -78,7 +76,6 @@ impl Drop for World {
     }
 }
 
-// A version of a mod as Modrinth answers it, whose file is `bytes` at https://cdn.test/<file>.
 fn version(id: &str, project: &str, number: &str, date: &str, file: &str, bytes: &[u8], needs: &[&str]) -> Value {
     json!({
         "id": id, "project_id": project, "name": number, "version_number": number, "version_type": "release",
@@ -102,7 +99,6 @@ const SODIUM_NEW: &[u8] = b"sodium 0.7.3";
 const LITHIUM: &[u8] = b"lithium 0.16.0";
 const LOCAL: &[u8] = b"a jar dropped in by hand";
 
-// The profile of the board: Sodium to update, Lithium up to date, a jar Modrinth does not know.
 fn board(w: &World) {
     let (sodium_hash, lithium_hash) = (w.jar("sodium-0.7.1.jar", SODIUM_OLD), w.jar("lithium-0.16.0.jar", LITHIUM));
     w.jar("my-local-mod.jar", LOCAL);
@@ -126,13 +122,11 @@ fn the_page_of_a_profile_lists_its_game_fabric_and_mods_with_what_is_newer() {
     assert_eq!(page["gameVersion"], GAME);
     assert_eq!(page["gameVersions"], json!([GAME]));
     assert_eq!(page["fabric"], json!({ "version": "0.18.2", "latest": "0.18.4" }));
-    // The one to update first, then the others by name, the file Modrinth does not know last.
     let names: Vec<_> = page["mods"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["Sodium", "Lithium", "my-local-mod.jar"]);
     assert_eq!(page["mods"][0], json!({ "id": "sodium-0.7.1.jar", "slug": "sodium", "name": "Sodium", "version": "0.7.1", "latest": "0.7.3" }));
     assert_eq!(page["mods"][1]["latest"], Value::Null);
     assert_eq!(page["mods"][2], json!({ "id": "my-local-mod.jar", "slug": null, "name": "my-local-mod.jar", "version": "", "latest": null }));
-    // Modrinth was asked by the files' SHA-1, for this game and Fabric.
     let asked = w.net.requests().into_iter().find(|r| r.contains("/version_files/update")).unwrap();
     assert!(asked.contains(&sha1_of(SODIUM_OLD)) && asked.contains(r#""game_versions":["26.3"]"#) && asked.contains(r#""loaders":["fabric"]"#), "{asked}");
 }
@@ -145,7 +139,6 @@ fn a_profile_without_fabric_or_mods_says_so() {
     let (status, page) = w.get("/api/mods/exploration");
     assert_eq!(status, 200);
     assert_eq!(page, json!({ "gameVersion": "26.2", "gameVersions": ["26.2"], "fabric": null, "mods": [] }));
-    // No jar, no question to Modrinth.
     assert!(w.net.requests().is_empty());
 }
 
@@ -198,7 +191,6 @@ fn a_removed_mod_is_kept_aside_and_comes_back_with_restore() {
     assert!(!ids.contains(&json!("my-local-mod.jar")));
     assert_eq!(w.post("/api/mods/exploration/restore", json!({ "mod": "my-local-mod.jar" })).0, 200);
     assert_eq!(fs::read(w.mods().join("my-local-mod.jar")).unwrap(), LOCAL);
-    // Nothing is kept once it is back; a second restore has nothing to put back.
     assert!(!w.instance().join("outpost-removed").exists());
     assert_eq!(w.post("/api/mods/exploration/restore", json!({ "mod": "my-local-mod.jar" })).0, 404);
 }
@@ -260,7 +252,6 @@ fn nothing_changes_while_minecraft_runs() {
     }
     assert_eq!(w.files().len(), 3);
     assert_eq!(w.asked("cdn.test"), 0);
-    // Looking is allowed: the page reads, and a search is asked (here the table has no answer for it).
     assert_eq!(w.get("/api/mods/exploration").0, 200);
     assert_eq!(w.post("/api/mods/search", json!({ "profile": "exploration", "query": "" })).0, 503);
 }
@@ -287,7 +278,6 @@ fn the_page_that_adds_a_mod_updates_it_by_its_project() {
 fn a_file_that_does_not_match_its_checksum_changes_nothing() {
     let w = World::new("checksum");
     board(&w);
-    // The first rule for an address wins: the wrong answer goes in front of the right one.
     let wrong = Canned::default();
     wrong.when_get("https://cdn.test/sodium-0.7.3.jar", b"not the file".to_vec());
     install(&w.api.repo, Arc::new(InFront { first: wrong, then: w.net.clone() }));
@@ -297,7 +287,6 @@ fn a_file_that_does_not_match_its_checksum_changes_nothing() {
     assert_eq!(w.files(), ["lithium-0.16.0.jar", "my-local-mod.jar", "sodium-0.7.1.jar"]);
 }
 
-// Answers a GET from `first` when it has a rule, else from `then`.
 struct InFront {
     first: Canned,
     then: Arc<Canned>,
@@ -333,8 +322,6 @@ fn update_all_brings_every_mod_that_has_a_newer_version_up() {
     assert_eq!(w.asked("cdn.test"), 1);
 }
 
-// What a search of Modrinth answers for the three mods of the board: a hit names its project `project_id` and the id of
-// its newest version, and Modrinth answers those ids in one call.
 fn recorded_search(w: &World) {
     recorded_search_with(w, version("v-jm", "jm", "6.0.0", "2026-11-02T00:00:00Z", "journeymap-6.0.0.jar", b"jm", &[]));
 }
@@ -376,7 +363,6 @@ fn a_search_is_for_the_profiles_game_and_fabric_and_says_what_the_profile_has() 
     );
     let url = w.net.requests().into_iter().find(|r| r.contains("/search")).unwrap();
     assert!(url.contains("versions%3A26.3") && url.contains("categories%3Afabric") && url.contains("query=map"), "{url}");
-    // The versions the rows need come in one call, by the ids the hits name; no request per mod.
     assert_eq!(w.asked("/versions?ids="), 1);
     let ask = w.net.requests().into_iter().find(|r| r.contains("/versions?ids=")).unwrap();
     assert!(ask.contains("v-sod") && ask.contains("v-lit") && ask.contains("v-jm"), "{ask}");
@@ -389,10 +375,8 @@ fn a_query_is_two_calls_to_modrinth_and_the_profiles_files_are_looked_up_once() 
     board(&w);
     recorded_search(&w);
     assert_eq!(search_for(&w, "map").0, 200);
-    // The search, the versions, and the two lookups of the profile's files.
     assert_eq!(w.net.requests().len(), 4, "{:?}", w.net.requests());
     assert_eq!((w.asked("/search"), w.asked("/versions?ids="), w.asked("/version_files")), (1, 1, 2));
-    // Another query asks again for its own list and versions, not for the files.
     assert_eq!(search_for(&w, "mini").0, 200);
     assert_eq!((w.asked("/search"), w.asked("/versions?ids="), w.asked("/version_files")), (2, 2, 2));
 }
@@ -404,11 +388,9 @@ fn the_same_query_is_answered_from_memory() {
     recorded_search(&w);
     let first = search_for(&w, "map");
     let before = w.net.requests().len();
-    // The same words, in other capitals and with a space, are the same query.
     let again = search_for(&w, " Map ");
     assert_eq!(first, again);
     assert_eq!(w.net.requests().len(), before, "nothing was asked");
-    // A change of the profile's files shows at once: the lines say what the profile has now.
     w.jar("journeymap-6.0.0.jar", b"jm");
     let after = search_for(&w, "map");
     assert_eq!(after.0, 200);
@@ -435,7 +417,6 @@ fn what_modrinth_said_is_kept_a_few_minutes_and_no_more() {
     assert_eq!(w.asked("/version_files"), 4);
 }
 
-// An outside where another search is asked while Modrinth answers the first.
 struct Overtaken {
     net: Arc<Canned>,
     searches: Arc<search::Searches>,
@@ -473,7 +454,6 @@ fn a_search_that_a_newer_one_overtook_stops_and_says_stale() {
     let reply = search::search_at(&searches, &profile, &outside, "map", std::time::Instant::now()).unwrap_or_else(|stop| stop);
     assert_eq!(reply.status, 200);
     assert_eq!(serde_json::from_slice::<Value>(&reply.body).unwrap(), json!({ "stale": true }));
-    // It stopped after the search: no versions, no lookup of the files, nothing kept for the next.
     assert_eq!((w.asked("/search"), w.asked("/versions?ids="), w.asked("/version_files")), (1, 0, 0));
 }
 
@@ -497,7 +477,6 @@ fn a_search_that_cannot_reach_modrinth_says_so() {
     assert!(said["error"].as_str().unwrap().starts_with("Modrinth cannot be reached"), "{said}");
 }
 
-// Mod Menu needs Fabric API.
 fn mod_menu(w: &World, api_bytes: &[u8]) {
     let (menu_bytes, api_file) = (b"modmenu".as_slice(), b"fabric api".as_slice());
     w.net
@@ -564,17 +543,13 @@ fn a_file_is_added_as_it_is_and_cancelling_adds_nothing() {
     fs::create_dir_all(&from).unwrap();
     fs::write(from.join("shaderpack-helper.jar"), b"by hand").unwrap();
     fs::write(from.join("notes.txt"), b"text").unwrap();
-    // Cancelled.
     assert_eq!(w.post("/api/mods/file", json!({ "profile": "exploration" })).0, 200);
     assert!(w.files().is_empty());
-    // Not a jar.
     *w.net.file.lock().unwrap() = Some(from.join("notes.txt"));
     assert_eq!(w.post("/api/mods/file", json!({ "profile": "exploration" })).0, 422);
-    // A jar.
     *w.net.file.lock().unwrap() = Some(from.join("shaderpack-helper.jar"));
     assert_eq!(w.post("/api/mods/file", json!({ "profile": "exploration" })).0, 200);
     assert_eq!(fs::read(w.mods().join("shaderpack-helper.jar")).unwrap(), b"by hand");
-    // The same again: the first stays.
     let (status, said) = w.post("/api/mods/file", json!({ "profile": "exploration" }));
     assert_eq!(status, 422);
     assert!(said["error"].as_str().unwrap().contains("shaderpack-helper.jar"));
@@ -602,7 +577,6 @@ fn fabric_is_moved_to_the_newest_stable_loader_in_the_instances_own_file() {
     let text = fs::read_to_string(w.instance().join("mmc-pack.json")).unwrap();
     assert_eq!(instance::pack_versions(&text), Some((GAME.to_string(), Some("0.18.4".to_string()))));
     assert_eq!(text.matches("net.fabricmc.fabric-loader").count(), 1);
-    // The page now sees the loader it has, with nothing newer.
     assert_eq!(w.get("/api/mods/exploration").1["fabric"], json!({ "version": "0.18.4", "latest": null }));
 }
 
@@ -619,7 +593,6 @@ fn fabric_is_installed_in_a_profile_that_has_none() {
     assert_eq!(w.post("/api/mods/exploration/fabric", json!({})).0, 200);
     let text = fs::read_to_string(w.instance().join("mmc-pack.json")).unwrap();
     assert_eq!(instance::pack_versions(&text), Some((GAME.to_string(), Some("0.18.4".to_string()))));
-    // What Prism wrote is kept.
     assert!(text.contains("org.lwjgl3") && text.contains("net.fabricmc.intermediary"));
 }
 
@@ -654,20 +627,16 @@ fn a_profile_without_a_least_memory_says_null() {
 #[test]
 fn the_least_memory_is_saved_with_the_most_and_kept_within_it() {
     let w = World::new("memory-save");
-    // The settings route reads the processes to know whether Prism runs, which is the machine's own: this goes
-    // straight to the part that validates and writes.
     let cfg = w.instance().join("instance.cfg");
     let (most, least) = (2048.min(w.api.machine_mb as i64), 1024);
     let body = json!({ "memoryMb": most, "minMemoryMb": least, "javaArgs": "-XX:+UseZGC", "open": { "kind": "menu", "target": "" } });
     let reply = w.api.profile_settings(&cfg, &body).ok().unwrap();
-    // 409 when Prism runs on the machine the tests run on: the write is not reached then.
     if reply.status == 409 {
         return;
     }
     assert_eq!(reply.status, 200);
     let saved = super::super::key_value::Cfg::read(&cfg);
     assert_eq!((saved.number("MaxMemAlloc"), saved.number("MinMemAlloc")), (most, least));
-    // A least above the most, or under 1 GB, is refused and nothing changes.
     for bad in [most + 1024, 512, -1] {
         let body = json!({ "memoryMb": most, "minMemoryMb": bad, "javaArgs": "", "open": { "kind": "menu", "target": "" } });
         assert_eq!(w.api.profile_settings(&cfg, &body).ok().unwrap().status, 400, "{bad}");
@@ -679,20 +648,16 @@ fn the_least_memory_is_saved_with_the_most_and_kept_within_it() {
 fn the_profiles_say_how_many_mods_they_hold_and_how_many_the_last_look_found_newer_without_asking_the_network() {
     let w = World::new("summary");
     board(&w);
-    // A file that is no jar is not a mod.
     fs::write(w.mods().join("readme.txt"), "x").unwrap();
     let profile = |w: &World| w.get("/api/profiles").1["profiles"][0].clone();
-    // Before any look: the mods are counted from the folder, the updates are not known.
     let first = profile(&w);
     assert_eq!((first["mods"].clone(), first["updates"].clone()), (json!(3), Value::Null));
     assert!(w.net.requests().is_empty(), "Home's route never asks Modrinth");
-    // The profile's page looks; Home then reads what it found.
     w.get("/api/mods/exploration");
     let asked = w.net.requests().len();
     let after = profile(&w);
     assert_eq!(after["updates"], json!(1));
     assert_eq!(w.net.requests().len(), asked, "reading the profiles asked nothing more");
-    // Updating the one brings the count down at the next look.
     w.post("/api/mods/exploration/update", json!({ "mod": "sodium-0.7.1.jar" }));
     w.get("/api/mods/exploration");
     assert_eq!(profile(&w)["updates"], json!(0));

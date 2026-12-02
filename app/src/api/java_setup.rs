@@ -1,11 +1,3 @@
-// The routes the first start's Java step calls (native/ board E1 and E2): what Java the PC has, what the download
-// would weigh, the download itself, and its stop. The work is java.rs's; this only keeps one download at a time
-// and says how far it is. Nothing here runs unless a POST from the page's own origin asks for it.
-//
-//   GET /api/java        -> {state: found | missing | downloading | failed, ...}   may ask Adoptium for the size
-//   GET /api/java/found  -> {found, version?}   the PC's files only, never the network: what the app reads at its start
-//                           to open the set-up before Home when no Java 25 is there
-
 use std::{
     fs,
     panic::{self, AssertUnwindSafe},
@@ -21,26 +13,21 @@ use serde_json::json;
 use super::java::{self, JavaPackage, Locations, Progress, Stage};
 use super::{Api, Reply};
 
-// Where the archive waits while it downloads, below the Java folder: removed whatever happened.
 const ARCHIVE_DIR: &str = ".download";
 
 enum Job {
     Idle,
     Running { stage: Stage, done: u64, total: u64, stop: Arc<AtomicBool> },
-    // Why the last download failed, said once.
     Failed(String),
 }
 
-// One download for the whole program: the page asks it again by its state, so nothing else must know of it.
 static JOB: Mutex<Job> = Mutex::new(Job::Idle);
-// What Adoptium offered, kept once it answered so the size is asked once.
 static PLAN: Mutex<Option<JavaPackage>> = Mutex::new(None);
 
 fn lock<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-// What a stop unwinds with, so that java.rs's download loop ends without a way to be told to.
 struct Stopped;
 
 fn stage_name(stage: Stage) -> &'static str {
@@ -52,13 +39,10 @@ fn stage_name(stage: Stage) -> &'static str {
 }
 
 impl Api {
-    // The root Outpost Tools keeps its own downloads under (`<root>/java/`).
     fn java_root(&self) -> std::path::PathBuf {
         self.data.clone()
     }
 
-    // Whether a Java 25 is on the PC, from the files alone (no network, no process): the app opens its set-up first
-    // when there is none.
     pub(super) fn java_found(&self) -> Reply {
         match java_version_in(&Locations::from_env(&self.java_root())) {
             Some(version) => Reply::json(200, json!({ "found": true, "version": version })),
@@ -66,8 +50,6 @@ impl Api {
         }
     }
 
-    // `found`, `downloading`, `failed` or `missing`, with what the page says of each. A GET: the size of the
-    // download is read from Adoptium's metadata (a few kilobytes, never the archive).
     pub(super) fn java_state(&self) -> Reply {
         match &*lock(&JOB) {
             Job::Running { stage, done, total, .. } => {
@@ -122,7 +104,6 @@ impl Api {
         Reply::empty(200)
     }
 
-    // Stops the download: whatever it had is removed by the thread as it ends, nothing is kept.
     pub(super) fn java_stop(&self) -> Reply {
         if let Job::Running { stop, .. } = &*lock(&JOB) {
             stop.store(true, Ordering::Relaxed);
@@ -131,7 +112,6 @@ impl Api {
     }
 }
 
-// The version of the first Java 25 the places hold.
 fn java_version_in(locations: &Locations) -> Option<String> {
     java::find_java(locations, java::MIN_MAJOR).map(|java| java.version)
 }

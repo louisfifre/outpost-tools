@@ -1,10 +1,3 @@
-// The search of the page that adds a mod. It is asked at each pause in the typing, so it is light: one search call
-// to Modrinth for the query, then one call for the versions the rows need (the newest version each hit names, by ids),
-// and what Modrinth said is kept a few minutes by (query, game version, loader), so the same words typed again, or a
-// refresh after an add, ask nothing. The profile's own jars are looked up once per set of files, not per query.
-// A search that a newer one has overtaken stops before its second call and answers `stale`, so an old answer never
-// replaces a newer one (the page drops it).
-
 use std::{
     collections::HashMap,
     sync::{
@@ -18,26 +11,19 @@ use serde_json::{Value, json};
 
 use super::*;
 
-// How long what Modrinth said is trusted.
 pub(super) const KEPT: Duration = Duration::from_secs(5 * 60);
-// How many answers are kept: the least recently made goes first.
 const ENTRIES: usize = 32;
 
-// What Modrinth said of a query: its hits, and the version number each could bring (by project id).
 #[derive(Clone)]
 struct Said {
     hits: Vec<modrinth::Mod>,
     versions: HashMap<String, String>,
 }
 
-// The cache and the order of the searches. One per `Api`.
 #[derive(Default)]
 pub struct Searches {
-    // (query, game version, loader) -> the answer and when it was made.
     said: Mutex<Vec<((String, String, String), Instant, Said)>>,
-    // The jars' state, by their hashes and the game version.
     installed: Mutex<Vec<((Vec<String>, String), Instant, Vec<Known>)>>,
-    // The number of the latest search asked.
     latest: AtomicU64,
 }
 
@@ -66,7 +52,6 @@ impl Searches {
     }
 }
 
-// The jars' state, asked of Modrinth only when the set of files (or the day's answer) is new.
 fn installed(searches: &Searches, outside: &Arc<dyn Outside>, jars: &[Jar], game: &str, now: Instant) -> Result<Vec<Known>, modrinth::Error> {
     let key = (jars.iter().map(|j| j.sha1.clone()).collect::<Vec<_>>(), game.to_string());
     if let Some(known) = kept(&searches.installed, &key, now) {
@@ -90,12 +75,9 @@ pub(super) fn search_at(searches: &Searches, profile: &Profile, outside: &Arc<dy
         Some(said) => said,
         None => {
             let page = modrinth.discover(&game, query, 0, FOUND).map_err(from_modrinth)?;
-            // A newer search is under way: this answer would be dropped, so it does not ask for more.
             if searches.overtaken(ticket) {
                 return Ok(stale());
             }
-            // The newest version each hit names, in one request. A hit whose newest version does not run on this
-            // game with Fabric is shown with no version.
             let ids: Vec<String> = page.hits.iter().filter_map(|h| h.latest_version.clone()).collect();
             let found = if ids.is_empty() { Vec::new() } else { modrinth.versions(&ids).map_err(from_modrinth)? };
             let versions = found.iter().filter(|v| v.fits(&game)).map(|v| (v.project_id.clone(), v.version_number.clone())).collect();

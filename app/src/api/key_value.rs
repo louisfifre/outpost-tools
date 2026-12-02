@@ -1,15 +1,11 @@
-// Files of key=value lines: Prism's instance.cfg for the profiles, the dev server's server.properties.
-
 use std::{fs, path::Path};
 
-// Prism's instance.cfg, one key=value per line. A value that holds quotes, commas or backslashes must be wrapped in
-// quotes and escaped, or Prism reads it wrong (it silently drops bare quotes, which glues a command line together).
+// Prism drops bare quotes and misreads commas and backslashes in instance.cfg: such a value is wrapped in quotes and escaped.
 pub(super) struct Cfg {
     lines: Vec<String>,
 }
 
 impl Cfg {
-    // An empty file: just the [General] section Prism keeps its settings in.
     pub(super) fn new() -> Cfg {
         Cfg { lines: vec!["[General]".to_string()] }
     }
@@ -51,7 +47,6 @@ impl Cfg {
     }
 }
 
-// The dev server's server.properties: plain key=value lines.
 #[derive(Default)]
 pub(super) struct Props {
     lines: Vec<String>,
@@ -86,7 +81,6 @@ fn read_lines(file: &Path) -> Vec<String> {
     String::from_utf8_lossy(strip_bom(&bytes)).lines().map(String::from).collect()
 }
 
-// Lines as Windows writes them, as the scripts did.
 fn write_lines(file: &Path, lines: &[String]) -> std::io::Result<()> {
     let mut text = lines.join("\r\n");
     text.push_str("\r\n");
@@ -118,7 +112,6 @@ mod tests {
         assert_eq!(cfg.number("name"), 0);
         assert_eq!(cfg.get("empty").as_deref(), Some(""));
         assert_eq!(cfg.get("missing"), None);
-        // A key is a whole key, not the start of a longer one.
         assert_eq!(cfg.get("Max"), None);
         let _ = fs::remove_file(path);
     }
@@ -132,7 +125,6 @@ mod tests {
         cfg.set("Padded", " x ");
         cfg.write(&path).unwrap();
         let text = fs::read_to_string(&path).unwrap();
-        // A new key goes right under [General], where Prism keeps its settings.
         assert_eq!(text, "InstanceType=OneSix\r\n[General]\r\nPadded=\" x \"\r\nJvmArgs=\"-Da=\\\"b,c\\\" -Dd=e\\\\f\"\r\nname=Other\r\n");
         let again = Cfg::read(&path);
         assert_eq!(again.get("JvmArgs").as_deref(), Some(r#"-Da="b,c" -Dd=e\f"#));

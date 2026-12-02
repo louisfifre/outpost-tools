@@ -1,18 +1,3 @@
-// What the server's page (board C1), Home's servers (A1) and the account menu (A2) of the native launcher ask beyond the
-// dev server's own routes: the servers of the servers folder (servers.rs) beside the dev server, a server's EULA, a
-// link opened in the browser, the accounts Prism keeps, and an account's skin. One hook, `screens_route`, answers
-// before api.rs's own routes and passes every request that is not its own on (`Ok(None)`).
-//
-// Starting and stopping a server of the folder is server_run.rs's; the choice of the folder is made here.
-//
-// The dev server stays what dev_server.rs makes of it: a request with no `id`, or with the id "dev", is its own. The
-// servers of the servers folder are named by their folder, which is their id.
-//
-// Accounts: the player names of Prism's accounts.json and nothing else of it. The sign-in tokens beside them are never
-// read into an answer, kept or sent, and nothing here writes the file. Using an account is Outpost Tools' own choice,
-// kept in `run/app/account.txt` and given to Prism at the launch (`--profile`); adding one and signing out wait for
-// the Microsoft sign-in, which is not built, and answer so.
-
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -27,14 +12,10 @@ use super::skin::{self, Fetch};
 use super::{Api, Failure, Reply, as_int};
 use crate::system::{self, Proc};
 
-/// The id the dev server answers to.
 const DEV: &str = "dev";
 const SERVERS_FOLDER_FILE: &str = "servers-folder.txt";
 const ACCOUNT_FILE: &str = "account.txt";
 
-// ---------- pure parts ----------
-
-/// The servers folder: the one named in `servers-folder.txt` of Outpost Tools' data folder, else `servers` in it.
 pub fn servers_folder(data: &Path) -> PathBuf {
     fs::read_to_string(data.join(SERVERS_FOLDER_FILE))
         .ok()
@@ -44,7 +25,6 @@ pub fn servers_folder(data: &Path) -> PathBuf {
         .unwrap_or_else(|| data.join("servers"))
 }
 
-/// One value of a query string, with its `%xx` and `+` undone.
 pub fn query_value(query: &str, key: &str) -> Option<String> {
     query.split('&').find_map(|pair| {
         let (k, v) = pair.split_once('=')?;
@@ -75,9 +55,6 @@ fn url_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Where a server of the servers folder stands, from the processes: one that runs this server's launcher jar (by its
-/// whole path) is starting until the log says players can join. Nothing started by hand outside Outpost Tools is told
-/// apart: it is the same jar in the same folder.
 pub fn state_in(processes: &[Proc], dir: &Path) -> &'static str {
     let marker = servers::process_marker(dir);
     match processes.iter().find(|p| p.name == "java.exe" && p.cmd.contains(&marker)) {
@@ -87,9 +64,6 @@ pub fn state_in(processes: &[Proc], dir: &Path) -> &'static str {
     }
 }
 
-/// Where a server stands once the servers this program started itself are counted: those it holds a handle on
-/// (`known`, with the time each was started) are starting until the log says players can join; any other is read from
-/// the processes.
 pub fn state_of(known: &[(PathBuf, SystemTime)], processes: &[Proc], dir: &Path) -> &'static str {
     match known.iter().find(|(d, _)| d == dir) {
         Some((_, since)) if servers::is_ready(dir, *since) => "running",
@@ -102,15 +76,11 @@ fn players_in(dir: &Path) -> u32 {
     fs::read_to_string(dir.join("logs").join("latest.log")).map(|log| servers::players_online(&log)).unwrap_or(0)
 }
 
-/// How the game was set up for a server: memory and Java's arguments, kept in `launch.json` of its folder as the dev
-/// server keeps them.
 pub(super) fn read_launch(dir: &Path) -> (i64, String) {
     let saved: Value = fs::read(dir.join("launch.json")).ok().and_then(|b| serde_json::from_slice(strip_bom(&b)).ok()).unwrap_or(Value::Null);
     (as_int(&saved["memoryMb"]).unwrap_or(6144), saved["javaArgs"].as_str().map(String::from).unwrap_or_else(|| "-XX:+UseZGC".into()))
 }
 
-/// What a server was made from, as board C1 says it: its profile, the mods it leaves out, its world and the seed (the
-/// one written when it was made, else the one the game wrote in server.properties).
 pub fn made_from(server: &Server) -> Value {
     let seed = server.seed.or_else(|| Props::read(&servers::props_file(&server.dir))?.get("level-seed")?.trim().parse().ok());
     let mut made = json!({ "profile": server.profile, "world": server.world_project, "seed": seed });
@@ -131,7 +101,6 @@ fn port_of(dir: &Path) -> u16 {
     servers::read_settings(dir).map_or(servers::DEFAULT_PORT, |s| s.port)
 }
 
-/// One server of the folder as Home's line and the server's page read it.
 pub fn server_json(server: &Server, known: &[(PathBuf, SystemTime)], processes: &[Proc]) -> Value {
     let id = server.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let state = state_of(known, processes, &server.dir);
@@ -151,9 +120,6 @@ pub fn server_json(server: &Server, known: &[(PathBuf, SystemTime)], processes: 
     })
 }
 
-/// Home's servers: those of the servers folder by their folder's order, then the dev server's line when the pack's
-/// folders are known (`dev`). A folder whose Outpost Tools file cannot be read is listed in `broken`, with why. `folder`
-/// is the servers folder itself, for the page to say where servers live.
 pub fn servers_json(folder: &Path, known: &[(PathBuf, SystemTime)], processes: &[Proc], dev: Option<Value>) -> Value {
     let list = servers::list_servers(folder);
     let mut lines: Vec<Value> = list.servers.iter().map(|s| server_json(s, known, processes)).collect();
@@ -162,16 +128,12 @@ pub fn servers_json(folder: &Path, known: &[(PathBuf, SystemTime)], processes: &
     json!({ "servers": lines, "broken": broken, "folder": folder.to_string_lossy() })
 }
 
-// ---- accounts ----
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Account {
     pub name: String,
-    /// The account Prism itself would play with.
     pub active: bool,
 }
 
-/// The player names of Prism's accounts.json. Only the name and the active flag are read.
 pub fn parse_prism_accounts(bytes: &[u8]) -> Vec<Account> {
     let value: Value = serde_json::from_slice(strip_bom(bytes)).unwrap_or(Value::Null);
     value["accounts"]
@@ -184,8 +146,6 @@ pub fn parse_prism_accounts(bytes: &[u8]) -> Vec<Account> {
         .unwrap_or_default()
 }
 
-/// The account in use: the one Outpost Tools' own choice names when it is still among the accounts, else Prism's
-/// active one, else the first.
 pub fn in_use<'a>(accounts: &'a [Account], chosen: Option<&str>) -> Option<&'a Account> {
     chosen.and_then(|c| accounts.iter().find(|a| a.name == c)).or_else(|| accounts.iter().find(|a| a.active)).or(accounts.first())
 }
@@ -195,18 +155,14 @@ pub fn accounts_json(accounts: &[Account], chosen: Option<&str>) -> Value {
     json!({ "accounts": accounts.iter().map(|a| json!({ "name": a.name, "inUse": Some(&a.name) == used.as_ref() })).collect::<Vec<_>>() })
 }
 
-/// The arguments that start an instance in Prism, with the account Outpost Tools chose when it did.
 pub fn launch_args<'a>(instance: &'a str, chosen: Option<&'a str>) -> Vec<&'a str> {
     let mut args = vec!["--launch", instance];
     args.extend(chosen.into_iter().flat_map(|name| ["--profile", name]));
     args
 }
 
-// ---- the skin ----
-
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/// Standard base64 with padding, for the skin's picture in a JSON answer.
 pub fn base64_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -218,7 +174,6 @@ pub fn base64_encode(bytes: &[u8]) -> String {
     out
 }
 
-/// The answer for the skin of `name`, read through `fetch` and kept under `root`.
 pub fn skin_reply(root: &Path, name: &str, fetch: &dyn Fetch, client_jar: Option<&Path>) -> Reply {
     match skin::load(root, name, fetch, client_jar) {
         Ok(s) => match skin::rgba(&s.png) {
@@ -231,8 +186,6 @@ pub fn skin_reply(root: &Path, name: &str, fetch: &dyn Fetch, client_jar: Option
         Err(other) => Reply::error(500, other.to_string()),
     }
 }
-
-// ---------- the routes ----------
 
 fn not_built(sentence: &str) -> Reply {
     Reply::error(501, sentence)
@@ -247,7 +200,6 @@ impl Api {
         servers_folder(&self.data_dir())
     }
 
-    /// A server of the servers folder by its id (its folder's name): only one the folder lists, so an id is never a path.
     fn folder_server(&self, id: &str) -> Option<Server> {
         servers::list_servers(&self.servers_dir()).servers.into_iter().find(|s| s.dir.file_name().is_some_and(|n| n.to_string_lossy() == id))
     }
@@ -261,13 +213,11 @@ impl Api {
         fs::read_to_string(self.data_dir().join(ACCOUNT_FILE)).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
     }
 
-    /// The name of the account the game is played with, for the bar.
     pub(super) fn account(&self) -> Option<String> {
         let accounts = self.prism_accounts();
         in_use(&accounts, self.chosen_account().as_deref()).map(|a| a.name.clone())
     }
 
-    /// The account Outpost Tools chose, while it is still one of Prism's: what `--profile` is given at a launch.
     pub(super) fn launch_account(&self) -> Option<String> {
         let chosen = self.chosen_account()?;
         self.prism_accounts().iter().any(|a| a.name == chosen).then_some(chosen)
@@ -284,7 +234,6 @@ impl Api {
         Ok(json!({ "id": DEV, "name": "", "state": state, "eula": info["eula"], "players": players, "port": port }))
     }
 
-    /// What the servers of the folder stand on: those this program started and still holds, and the processes.
     pub(super) fn standing(&self) -> (Vec<(PathBuf, SystemTime)>, Vec<Proc>) {
         let mut live = self.live();
         let known = super::server_run::known_runs(&mut live);
@@ -295,7 +244,6 @@ impl Api {
         let dev = match self.dev_line() {
             Ok(line) => Some(line),
             Err(Failure::Unavailable(why)) => {
-                // Without the pack's folders there is no dev server to list: only its absence, unless nothing else is there.
                 let others = servers_json(&self.servers_dir(), &[], &[], None);
                 if others["servers"].as_array().is_some_and(|l| l.is_empty()) && others["broken"].as_array().is_some_and(|l| l.is_empty()) {
                     return Err(Failure::Unavailable(why));
@@ -338,8 +286,6 @@ impl Api {
         }
     }
 
-    /// Asks the person for the servers folder and keeps the answer where `servers_folder` reads it. Nothing is chosen
-    /// while a server of the present folder runs: it would vanish from Home with its process still going.
     fn choose_servers_folder(&self) -> Reply {
         let folder = self.servers_dir();
         let (known, processes) = self.standing();
@@ -403,7 +349,6 @@ impl Api {
         Ok(Reply::empty(200))
     }
 
-    /// The hook of api.rs's `route`: Some(answer) for what this file answers, None for the rest.
     pub(super) fn screens_route(&self, method: &str, full_path: &str, origin: Option<&str>, body: &[u8]) -> Result<Option<Reply>, Failure> {
         let (path, query) = full_path.split_once('?').unwrap_or((full_path, ""));
         if method == "GET" {
@@ -428,14 +373,12 @@ impl Api {
         if !mine {
             return Ok(None);
         }
-        // Only the page itself may start or change anything, never another page.
         if method != "POST" || origin != Some(self.origin.as_str()) {
             return Ok(Some(Reply::empty(403)));
         }
         Ok(Some(match path {
             "/api/server/eula" => self.accept_eula(id)?,
             "/api/servers/folder" => self.choose_servers_folder(),
-            // The same opening as the mods page's (api/mods.rs): web addresses only, through `Outside`.
             "/api/open-link" => self.mods_post("/api/open-url", &parsed)?,
             "/api/accounts/use" => self.use_account(parsed["name"].as_str().unwrap_or_default()),
             "/api/accounts/add" => not_built("Adding an account needs the Microsoft sign-in, which is not built yet."),
@@ -515,12 +458,10 @@ mod tests {
         assert_eq!(json["madeFrom"], json!({ "profile": "exploration", "world": "Tectonic islands", "seed": 48213, "leftOut": 3 }));
         assert_eq!((json["state"].as_str(), json["eula"].as_bool(), json["props"].is_null()), (Some("stopped"), Some(false), true));
         assert!(json["players"].is_null());
-        // The mods left out are unknown for a server made before they were counted, and no world gives no seed.
         let old = made_server(&folder, "Old", None);
         let bare = Server { world_project: None, seed: None, ..old };
         let made = made_from(&bare);
         assert!(made.get("leftOut").is_none() && made["world"].is_null() && made["seed"].is_null());
-        // Once the game wrote the properties, a seed that was not kept is read from there.
         fs::write(servers::props_file(&bare.dir), "level-seed=77\nserver-port=25570\n").unwrap();
         assert_eq!(made_from(&bare)["seed"], 77);
         assert_eq!(server_json(&bare, &[], &[])["port"], 25570);
@@ -534,7 +475,6 @@ mod tests {
         let two = made_server(&folder, "Test server", Some(3));
         let log = one.dir.join("logs");
         fs::create_dir_all(&log).unwrap();
-        // The process is there and the log says nothing yet: starting. Then the game says it is ready.
         let procs = [java(&one.dir, 0)];
         fs::write(log.join("latest.log"), "[10:00:00] [Server thread/INFO]: Starting minecraft server\n").unwrap();
         assert_eq!(state_in(&procs, &one.dir), "starting");
@@ -544,7 +484,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(state_in(&procs, &one.dir), "running");
-        // The same process does not make another server's folder run.
         assert_eq!(state_in(&procs, &two.dir), "stopped");
         let list = servers_json(&folder, &[], &procs, Some(json!({ "id": "dev", "name": "", "state": "stopped" })));
         let lines = list["servers"].as_array().unwrap();
@@ -567,7 +506,6 @@ mod tests {
         let _ = fs::remove_dir_all(folder);
     }
 
-    // The shape of Prism's accounts.json (docs/research/launcher.md in the pack), with tokens that must never come out.
     const ACCOUNTS: &str = r#"{"accounts":[
         {"active":true,"profile":{"id":"a1","name":"PlayerOne","skin":{"url":"http://x"}},"type":"MSA","ygg":{"token":"SECRET-TOKEN","extra":{"clientToken":"SECRET-CLIENT"}}},
         {"profile":{"id":"b2","name":"SecondAccount"},"type":"MSA","msa-client-id":"x","ygg":{"token":"SECRET-TOKEN-2"}},
@@ -580,7 +518,6 @@ mod tests {
         let answer = accounts_json(&accounts, None).to_string();
         assert!(!answer.contains("SECRET") && !answer.contains("token"), "{answer}");
         assert_eq!(accounts_json(&accounts, None), json!({"accounts": [{"name": "PlayerOne", "inUse": true}, {"name": "SecondAccount", "inUse": false}]}));
-        // Outpost Tools' own choice wins while it is still an account; a name that is gone falls back to Prism's.
         assert_eq!(accounts_json(&accounts, Some("SecondAccount"))["accounts"][1]["inUse"], true);
         assert_eq!(accounts_json(&accounts, Some("Gone"))["accounts"][0]["inUse"], true);
         assert_eq!(in_use(&[Account { name: "Only".into(), active: false }], None).map(|a| a.name.as_str()), Some("Only"));
@@ -619,7 +556,6 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 
-    /// Answers the three requests of a skin's read from fixtures: the name's id, the profile, the picture.
     struct Mojang(Vec<u8>);
     impl Fetch for Mojang {
         fn get(&self, url: &str) -> Result<Vec<u8>, FetchError> {
@@ -639,7 +575,6 @@ mod tests {
 
     #[test]
     fn a_skin_is_answered_with_its_pixels_whatever_the_picture_is_compressed_with() {
-        // A picture the native side's own reader cannot open (dynamic blocks), as Mojang's are.
         let pixels: Vec<u8> = (0..64 * 64 * 4).map(|i: usize| ((i / 4) % 7 * 31 + i % 4 * 13) as u8).collect();
         let mut rows = Vec::new();
         for y in 0..64 {
@@ -674,16 +609,13 @@ mod tests {
         let (one, two) = (made_server(&folder, "One", None), made_server(&folder, "Two", None));
         let api = api_over(&repo);
         let ask = |origin: Option<&str>, body: Value| api.handle("POST", "/api/server/eula", origin, body.to_string().as_bytes()).status;
-        // Another page may not.
         assert_eq!(ask(Some("https://evil.example"), json!({"id": "One"})), 403);
         assert!(!servers::eula_file(&one.dir).exists());
-        // An id is a listed server's folder, never a path.
         assert_eq!(ask(Some("native://test"), json!({"id": "..\\.."})), 404);
         assert_eq!(ask(Some("native://test"), json!({"id": "Three"})), 404);
         assert_eq!(ask(Some("native://test"), json!({"id": "One"})), 200);
         assert_eq!(fs::read_to_string(servers::eula_file(&one.dir)).unwrap(), "eula=true\r\n");
         assert!(servers::eula_accepted(&one.dir) && !servers::eula_file(&two.dir).exists());
-        // A file the game wrote keeps its other lines.
         fs::write(servers::eula_file(&two.dir), "#By changing the setting below\r\neula=false\r\n").unwrap();
         assert_eq!(ask(Some("native://test"), json!({"id": "Two"})), 200);
         assert_eq!(fs::read_to_string(servers::eula_file(&two.dir)).unwrap(), "#By changing the setting below\r\neula=true\r\n");
@@ -705,7 +637,6 @@ mod tests {
         let _ = fs::remove_dir_all(repo);
     }
 
-    // A server process that records what it is told, and ends on "stop" when `ends_on_stop`.
     struct Probe {
         lines: Arc<Mutex<Vec<String>>>,
         killed: Arc<Mutex<bool>>,
@@ -727,7 +658,6 @@ mod tests {
         }
     }
 
-    // Starts nothing: remembers each command and hands out a Probe.
     #[derive(Default)]
     struct ProbeSpawner {
         commands: Mutex<Vec<servers::LaunchCommand>>,
@@ -763,12 +693,10 @@ mod tests {
         (body["state"].as_str().unwrap().to_string(), body["players"].as_u64())
     }
 
-    // A port nothing listens on, so a test never meets a real server of the PC.
     fn free_port() -> u16 {
         std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap().local_addr().unwrap().port()
     }
 
-    // A server of the folder with all it needs to start, but its EULA (and `java.exe`, a file the test names).
     fn ready_server(repo: &Path, name: &str) -> Server {
         let one = made_server(&repo.join("run").join("app").join("servers"), name, None);
         fs::write(repo.join("java.exe"), b"").unwrap();
@@ -784,16 +712,13 @@ mod tests {
         let java = repo.join("java.exe");
         let spawner = Arc::new(ProbeSpawner { ends_on_stop: true, ..ProbeSpawner::default() });
         let api = api_running(&repo, &spawner, Some(java.clone()));
-        // Another page may not start anything.
         assert_eq!(api.handle("POST", "/api/server/start", Some("https://evil.example"), br#"{"id":"One"}"#).status, 403);
         assert_eq!(ask(&api, "/api/server/start", "Nope").0, 404);
-        // Nothing starts before the EULA is accepted, and the refusal says so.
         let (status, body) = ask(&api, "/api/server/start", "One");
         assert_eq!(status, 412);
         assert!(body["error"].as_str().unwrap().contains("EULA"));
         assert!(!servers::eula_file(&one.dir).exists(), "a refused start writes no eula.txt");
         assert_eq!(ask(&api, "/api/server/eula", "One").0, 200);
-        // Then what is still missing: the Java, the launcher file.
         let no_java = api_running(&repo, &spawner, None);
         assert_eq!(ask(&no_java, "/api/server/start", "One").0, 412);
         assert_eq!(ask(&api, "/api/server/start", "One").0, 412, "no java.exe file on disk");
@@ -812,13 +737,11 @@ mod tests {
             assert_eq!(c.args[..3], ["-Xmx2048M", "-XX:+UseZGC", "-Dsample=1"]);
             assert!(c.args.ends_with(&["-jar".into(), one.dir.join(servers::LAUNCHER_JAR).to_string_lossy().into_owned(), "nogui".into()]));
         }
-        // It is starting until its log says players can join, then running with the players the log counts.
         assert_eq!(state_of_one(&api, "One"), ("starting".into(), None));
         fs::create_dir_all(one.dir.join("logs")).unwrap();
         let log = "[12:00:01] [Server thread/INFO]: Done (3.1s)!\n[12:00:09] [Server thread/INFO]: Ann joined the game\n[12:00:10] [Server thread/INFO]: Bo joined the game\n";
         fs::write(one.dir.join("logs").join("latest.log"), log).unwrap();
         assert_eq!(state_of_one(&api, "One"), ("running".into(), Some(2)));
-        // One start at a time, and settings wait for the stop.
         assert_eq!(ask(&api, "/api/server/start", "One").0, 409);
         let settings = json!({ "id": "One", "memoryMb": 2048, "javaArgs": "" });
         assert_eq!(api.handle("POST", "/api/server/settings", Some("native://test"), settings.to_string().as_bytes()).status, 409);
@@ -856,7 +779,6 @@ mod tests {
         let spawner = Arc::new(ProbeSpawner::default());
         let api = api_running(&repo, &spawner, Some(repo.join("java.exe")));
         assert_eq!(ask(&api, "/api/server/start", "One").0, 200);
-        // Its process ended (a crash, or "stop" typed elsewhere): none is held for it any more.
         *spawner.killed.lock().unwrap() = true;
         assert_eq!(state_of_one(&api, "One").0, "stopped");
         *spawner.killed.lock().unwrap() = false;
@@ -877,10 +799,8 @@ mod tests {
         let api = api_over(&repo);
         let choose = |origin: &str| api.handle("POST", "/api/servers/folder", Some(origin), b"{}");
         assert_eq!(choose("https://evil.example").status, 403);
-        // A dialog closed with no choice changes nothing.
         assert_eq!(choose("native://test").status, 200);
         assert!(!data.join(SERVERS_FOLDER_FILE).exists());
-        // A choice that is not a folder is refused.
         *canned.folder.lock().unwrap() = Some(elsewhere.join("no-such-folder"));
         assert_eq!(choose("native://test").status, 422);
         assert!(!data.join(SERVERS_FOLDER_FILE).exists());
@@ -891,7 +811,6 @@ mod tests {
         assert_eq!(servers_folder(&data), elsewhere);
         let listed = servers_json(&servers_folder(&data), &[], &[], None);
         assert_eq!((listed["servers"][0]["id"].as_str(), listed["folder"].as_str()), (Some("Friday"), Some(elsewhere.to_string_lossy().as_ref())));
-        // The server of the new folder is the one asked by id.
         assert_eq!(api.handle("GET", "/api/server?id=Friday", None, b"").status, 200);
         let _ = fs::remove_dir_all(repo);
         let _ = fs::remove_dir_all(elsewhere);

@@ -1,8 +1,3 @@
-// Servers as data: one folder per server inside the servers folder the user chose, an Outpost Tools file
-// (`outpost-server.json`) next to the server's own files. A server is made from a profile: the Fabric server
-// launcher for its game version, and the profile's mods that run on a server. It starts and stops from Rust, behind
-// traits so the tests use a fake process and fixtures. The dev server (dev_server.rs) is a separate, older path.
-
 use std::{
     fs, io,
     net::TcpListener,
@@ -16,14 +11,9 @@ use serde_json::{Value, json};
 use super::key_value::Props;
 
 pub const META_FILE: &str = "outpost-server.json";
-// The name the Fabric server launcher is saved under in a server's folder. It must not start with "fabric-server-":
-// dev_server.rs takes a java process whose command line holds that prefix after its own folder for the test server.
 pub const LAUNCHER_JAR: &str = "outpost-fabric-launcher.jar";
-// A server being made lives under this prefix until it is whole; list_servers ignores such folders.
 const STAGING_PREFIX: &str = ".creating-";
 pub const DEFAULT_PORT: u16 = 25565;
-
-// ---- A server on disk ----
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Server {
@@ -31,9 +21,7 @@ pub struct Server {
     pub name: String,
     pub profile: String,
     pub world_project: Option<String>,
-    // The world project's seed, written when the server is made (None: read from server.properties once it exists).
     pub seed: Option<i64>,
-    // How many of the profile's mods a server leaves out, counted when the server was made (None: not known).
     pub left_out: Option<u32>,
 }
 
@@ -42,7 +30,6 @@ impl Server {
         json!({ "name": self.name, "profile": self.profile, "worldProject": self.world_project, "seed": self.seed, "leftOut": self.left_out })
     }
 
-    /// Ok(None) when the folder has no Outpost Tools file (not a server); Err when it has one that cannot be read.
     pub fn read(dir: &Path) -> Result<Option<Server>, String> {
         let bytes = match fs::read(dir.join(META_FILE)) {
             Ok(b) => b,
@@ -67,15 +54,12 @@ impl Server {
     }
 }
 
-/// The servers of a servers folder, and the folders that look like one but cannot be read, each with its reason.
 #[derive(Debug, Default, PartialEq)]
 pub struct ServerList {
     pub servers: Vec<Server>,
     pub errors: Vec<(PathBuf, String)>,
 }
 
-// Every sub-folder with an Outpost Tools file, by folder name. A folder with no such file is not a server and is not
-// an error; one whose file is broken is reported in `errors`, so the page can say so instead of hiding the server.
 pub fn list_servers(servers_dir: &Path) -> ServerList {
     let mut list = ServerList::default();
     let entries = match fs::read_dir(servers_dir) {
@@ -102,7 +86,6 @@ pub fn list_servers(servers_dir: &Path) -> ServerList {
     list
 }
 
-// A folder name Windows accepts, made from what the user typed.
 pub fn folder_name(name: &str) -> String {
     let cleaned: String = name
         .trim()
@@ -122,9 +105,6 @@ pub fn folder_name(name: &str) -> String {
     }
 }
 
-// ---- Mods that run on a server ----
-
-// Modrinth's client_side / server_side values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Support {
     Required,
@@ -152,22 +132,17 @@ pub struct Sides {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProfileMod {
     pub name: String,
-    // The mod's jar in the profile.
     pub file: PathBuf,
 }
 
-// What the Modrinth client will implement: None when the mod is not known there (a mod of the pack's own).
 pub trait ModSides {
     fn sides(&self, m: &ProfileMod) -> Option<Sides>;
 }
 
 #[derive(Debug, Default, PartialEq)]
 pub struct ModSelection {
-    // Copied to the server.
     pub kept: Vec<ProfileMod>,
-    // Left out: server side unsupported (Sodium and the like).
     pub left_out: Vec<ProfileMod>,
-    // Kept without proof (a subset of `kept`): nothing said which side they run on.
     pub unchecked: Vec<ProfileMod>,
 }
 
@@ -186,8 +161,6 @@ pub fn select_mods(mods: &[ProfileMod], sides: &dyn ModSides) -> ModSelection {
     out
 }
 
-// ---- Making a server ----
-
 pub struct NewServer<'a> {
     pub name: &'a str,
     pub profile: &'a str,
@@ -200,10 +173,6 @@ pub struct Created {
     pub mods: ModSelection,
 }
 
-// Makes the server's folder, its Outpost Tools file and its mods folder. The launcher jar is fetched by the caller
-// (see fabric_server_url) and saved as LAUNCHER_JAR. Everything is built in a staging folder of the servers folder and
-// renamed to the server's name at the end, so a failure leaves no half-made server (a crash may leave the staging
-// folder, which is not listed).
 pub fn create_server(servers_dir: &Path, new: &NewServer, mods: &[ProfileMod], sides: &dyn ModSides) -> io::Result<Created> {
     let name = new.name.trim();
     if name.is_empty() {
@@ -256,8 +225,6 @@ fn build_in(staging: &Path, servers_dir: &Path, name: &str, new: &NewServer, mod
     Ok(Created { server, mods: selection })
 }
 
-// ---- The Fabric server launcher, from Fabric's meta API ----
-
 pub const FABRIC_INSTALLERS_URL: &str = "https://meta.fabricmc.net/v2/versions/installer";
 
 pub fn fabric_loaders_url(game_version: &str) -> Result<String, String> {
@@ -275,8 +242,6 @@ fn first_stable(list: &[u8], version_of: impl Fn(&Value) -> &Value, stable_of: i
         .and_then(|e| version_of(e).as_str().map(String::from))
 }
 
-// The URL of the server launcher jar for a game version, from the two lists Fabric's meta API answers (newest
-// first): the loaders of that game version and the installers. Nothing is fetched here.
 pub fn fabric_server_url(game_version: &str, loaders_json: &[u8], installers_json: &[u8]) -> Result<String, String> {
     fabric_loaders_url(game_version)?;
     let loader = first_stable(loaders_json, |e| &e["loader"]["version"], |e| &e["loader"]["stable"])
@@ -285,9 +250,6 @@ pub fn fabric_server_url(game_version: &str, loaders_json: &[u8], installers_jso
     Ok(format!("https://meta.fabricmc.net/v2/versions/loader/{game_version}/{loader}/{installer}/server/jar"))
 }
 
-// ---- The EULA ----
-
-// The line the user's Accept writes in eula.txt. Nothing here writes it: only the user's action does.
 pub fn eula_text() -> &'static str {
     "eula=true"
 }
@@ -296,7 +258,6 @@ pub fn eula_file(server_dir: &Path) -> PathBuf {
     server_dir.join("eula.txt")
 }
 
-// Whether a eula.txt's text holds the accepting line.
 pub fn eula_text_accepts(text: &str) -> bool {
     text.lines().any(|l| l.trim_end() == eula_text())
 }
@@ -305,8 +266,6 @@ pub fn eula_accepted(server_dir: &Path) -> bool {
     fs::read_to_string(eula_file(server_dir)).is_ok_and(|t| eula_text_accepts(&t))
 }
 
-// Writes the accepting line in the server's eula.txt: the one place that does, run only on the user's press of
-// Accept. A eula.txt the game wrote keeps its other lines (its comment); only its `eula=` line turns true.
 pub fn accept_eula(server_dir: &Path) -> io::Result<()> {
     let file = eula_file(server_dir);
     let old = match fs::read_to_string(&file) {
@@ -321,8 +280,6 @@ pub fn accept_eula(server_dir: &Path) -> io::Result<()> {
     }
     fs::write(&file, lines.join("\r\n") + "\r\n")
 }
-
-// ---- server.properties ----
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -342,7 +299,6 @@ pub fn props_file(server_dir: &Path) -> PathBuf {
     server_dir.join("server.properties")
 }
 
-// None until the server has started once: the game writes server.properties then.
 pub fn read_settings(server_dir: &Path) -> Option<Settings> {
     let props = Props::read(&props_file(server_dir))?;
     let number = |key: &str, default: u32| props.get(key).and_then(|v| v.trim().parse().ok()).unwrap_or(default);
@@ -366,7 +322,6 @@ pub fn write_settings(server_dir: &Path, s: &Settings) -> Result<(), String> {
     if s.port < 1024 {
         return Err("The port must be between 1024 and 65535.".into());
     }
-    // A line break would end the value early and start a line of its own.
     if s.motd.chars().any(char::is_control) {
         return Err("The line in the server list cannot hold a line break.".into());
     }
@@ -381,12 +336,9 @@ pub fn write_settings(server_dir: &Path, s: &Settings) -> Result<(), String> {
     props.write(&file).map_err(|e| e.to_string())
 }
 
-// Whether nothing listens on the port yet (the server binds all addresses).
 pub fn port_is_free(port: u16) -> bool {
     TcpListener::bind(("0.0.0.0", port)).is_ok()
 }
-
-// ---- Start and stop ----
 
 pub struct LaunchCommand {
     pub java: PathBuf,
@@ -397,13 +349,10 @@ pub struct LaunchCommand {
 pub fn launch_command(java: &Path, server_dir: &Path, memory_mb: u32, java_args: &[String]) -> LaunchCommand {
     let mut args = vec![format!("-Xmx{memory_mb}M")];
     args.extend(java_args.iter().cloned());
-    // The jar by its whole path: a java process is told to be this server's by that path in its command line
-    // (`process_marker`), since several servers run the same jar name.
     args.extend(["-jar".into(), server_dir.join(LAUNCHER_JAR).to_string_lossy().into_owned(), "nogui".into()]);
     LaunchCommand { java: java.to_path_buf(), args, dir: server_dir.to_path_buf() }
 }
 
-// A running server, as far as starting and stopping need it.
 pub trait ServerProcess: Send {
     fn send_line(&mut self, line: &str) -> io::Result<()>;
     fn has_exited(&mut self) -> io::Result<bool>;
@@ -433,7 +382,6 @@ impl ServerProcess for JavaProcess {
     }
 }
 
-// Starts java with no window. The server writes its own log (logs/latest.log), so its output is dropped.
 pub struct JavaSpawner;
 
 impl Spawner for JavaSpawner {
@@ -470,12 +418,10 @@ impl std::fmt::Display for StartError {
     }
 }
 
-// Starts a server unless something the user must settle first is missing. Nothing starts before the EULA is accepted.
 pub fn start_server(spawner: &dyn Spawner, server_dir: &Path, java: &Path, memory_mb: u32, java_args: &[String]) -> Result<Box<dyn ServerProcess>, StartError> {
     start_checked(spawner, server_dir, java, memory_mb, java_args, eula_accepted(server_dir))
 }
 
-// The EULA's answer is a parameter so a test can check the other refusals without a eula.txt on disk.
 fn start_checked(
     spawner: &dyn Spawner,
     server_dir: &Path,
@@ -502,20 +448,15 @@ fn start_checked(
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum StopOutcome {
-    // It had already ended when asked: nothing was saved by this stop, and nothing is known of how it ended.
     AlreadyExited,
-    // It ended on its own after "stop", having saved.
     Saved,
-    // It did not end in time and was killed: the last minutes may be lost.
     Killed,
 }
 
-// Sends "stop" and waits for the server to save and end; kills it when `timeout` passes.
 pub fn stop_server(process: &mut dyn ServerProcess, timeout: Duration, poll: Duration) -> io::Result<StopOutcome> {
     if process.has_exited()? {
         return Ok(StopOutcome::AlreadyExited);
     }
-    // A failed write means the pipe is gone, so the server is ending anyway: the wait below decides.
     let _ = process.send_line("stop");
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
@@ -528,15 +469,12 @@ pub fn stop_server(process: &mut dyn ServerProcess, timeout: Duration, poll: Dur
     Ok(StopOutcome::Killed)
 }
 
-// What a java command line holds when it runs this server: the launcher jar by its whole path (see `launch_command`).
 // Lower case, as Windows compares paths.
 pub fn process_marker(server_dir: &Path) -> String {
     server_dir.join(LAUNCHER_JAR).to_string_lossy().to_lowercase()
 }
 
-// The players in the game now, from this run's log: each "<name> joined the game" and "<name> left the game". The log
-// is rewritten at each start, so it holds this run only. A chat line (`<name> text`) that ends in those words is not
-// one: it starts with "<".
+// A chat line "<name> text" ending in the joined or left words is not a join: it starts with "<".
 pub fn players_online(log: &str) -> u32 {
     let mut count: i64 = 0;
     for line in log.lines() {
@@ -555,12 +493,9 @@ pub fn log_says_ready(log: &str) -> bool {
     log.contains("Done (")
 }
 
-// Whether the server started at or after `since` is ready: latest.log is rewritten at each start, so an older file
-// is the last run's.
 pub fn is_ready(server_dir: &Path, since: SystemTime) -> bool {
     let log = server_dir.join("logs").join("latest.log");
-    // A file's write time can read slightly earlier than a clock reading taken just before the write
-    // (coarse timestamps on Windows), so a short margin keeps this run's log from being taken for an old one.
+    // Windows file times are coarse: a write time can read earlier than a clock taken just before it.
     let since = since.checked_sub(Duration::from_secs(2)).unwrap_or(since);
     fs::metadata(&log).and_then(|m| m.modified()).is_ok_and(|t| t >= since)
         && fs::read_to_string(&log).is_ok_and(|text| log_says_ready(&text))
@@ -640,10 +575,8 @@ mod tests {
         assert_eq!(made.server.dir, servers.join("Friends- Fall"));
         assert!(made.server.dir.join("mods").join("lithium.jar").is_file());
         assert!(!made.server.dir.join("mods").join("sodium.jar").exists());
-        // The same name again gets a folder of its own.
         let again = create_server(&servers, &NewServer { name: "Friends: Fall", profile: "Pack", world_project: None, seed: None }, &[], &table).unwrap();
         assert_eq!(again.server.dir, servers.join("Friends- Fall-2"));
-        // A folder with no Outpost Tools file is not a server.
         fs::create_dir(servers.join("stray")).unwrap();
         let listing = list_servers(&servers);
         assert!(listing.errors.is_empty(), "{:?}", listing.errors);
@@ -653,7 +586,6 @@ mod tests {
         assert_eq!(listed[0].world_project.as_deref(), Some("island"));
         assert_eq!(listed[1].world_project, None);
         assert!(create_server(&servers, &NewServer { name: "  ", profile: "p", world_project: None, seed: None }, &[], &table).is_err());
-        // Making a server writes no eula.txt: only the user's Accept does.
         assert!(!eula_file(&made.server.dir).exists());
         let _ = fs::remove_dir_all(profile);
         let _ = fs::remove_dir_all(root);
@@ -664,7 +596,6 @@ mod tests {
         let root = temp_dir("failed");
         let servers = root.join("servers");
         let table = Table(vec![]);
-        // A mod whose file is not there: the copy fails after the folders were made.
         let missing = ProfileMod { name: "gone".into(), file: root.join("gone.jar") };
         let new = NewServer { name: "Doomed", profile: "Pack", world_project: None, seed: None };
         assert!(create_server(&servers, &new, &[missing], &table).is_err());
@@ -682,7 +613,6 @@ mod tests {
         fs::write(servers.join("Bad").join(META_FILE), "{ not json").unwrap();
         fs::create_dir_all(servers.join("NoName")).unwrap();
         fs::write(servers.join("NoName").join(META_FILE), r#"{"profile":"p"}"#).unwrap();
-        // A staging folder left by a crash is not a server and not an error.
         fs::create_dir_all(servers.join(format!("{STAGING_PREFIX}1-1"))).unwrap();
         let listing = list_servers(&servers);
         assert_eq!(listing.servers, vec![good.server]);
@@ -694,7 +624,6 @@ mod tests {
 
     #[test]
     fn the_launcher_jar_does_not_match_the_dev_servers_process_pattern() {
-        // dev_server.rs looks for "<folder>\fabric-server-" in a java command line.
         assert!(!LAUNCHER_JAR.starts_with("fabric-server-"));
         assert!(!format!("java -jar {LAUNCHER_JAR} nogui").contains("fabric-server-"));
     }
@@ -725,7 +654,6 @@ mod tests {
         assert_eq!(eula_text(), "eula=true");
         assert!(eula_text_accepts("#By changing the setting below...\r\neula=true\r\n"));
         assert!(!eula_text_accepts("eula=false\n"));
-        // A folder with no eula.txt has not accepted.
         let dir = temp_dir("eula");
         assert!(!eula_accepted(&dir));
         assert!(!eula_file(&dir).exists());
@@ -736,7 +664,6 @@ mod tests {
     fn settings_are_read_and_written_in_server_properties() {
         let dir = temp_dir("props");
         let s = Settings { view_distance: 12, simulation_distance: 8, max_players: 6, port: 25570, motd: "Hello".into(), whitelist: true };
-        // Before the first start there is no file: nothing to read, nothing written.
         assert_eq!(read_settings(&dir), None);
         assert!(write_settings(&dir, &s).is_err());
         fs::write(props_file(&dir), "#Minecraft server properties\nlevel-name=world\nview-distance=10\nmotd=A Minecraft Server\n").unwrap();
@@ -744,7 +671,6 @@ mod tests {
         assert_eq!((before.view_distance, before.port, before.whitelist), (10, DEFAULT_PORT, false));
         write_settings(&dir, &s).unwrap();
         assert_eq!(read_settings(&dir), Some(s.clone()));
-        // The keys we do not know stay.
         assert!(fs::read_to_string(props_file(&dir)).unwrap().contains("level-name=world"));
         for bad in [
             Settings { view_distance: 1, ..s.clone() },
@@ -765,7 +691,6 @@ mod tests {
         let log = "[10:00:09] [Server thread/INFO]: Done (4.2s)!\n[10:01:00] [Server thread/INFO]: Ana joined the game\n[10:02:00] [Server thread/INFO]: Bo joined the game\n[10:03:00] [Server thread/INFO]: Ana left the game\n[10:04:00] [Server thread/INFO]: <Bo> Ana left the game\n";
         assert_eq!(players_online(log), 1);
         assert_eq!(players_online(""), 0);
-        // A log cut after a leave that was not seen joining never counts below none.
         assert_eq!(players_online("[1] [Server thread/INFO]: Cy left the game\n"), 0);
     }
 
@@ -794,7 +719,6 @@ mod tests {
         assert_eq!(c.args, ["-Xmx4096M", "-XX:+UseZGC", "-jar", &Path::new("srv").join(LAUNCHER_JAR).to_string_lossy(), "nogui"]);
     }
 
-    // A process that ends `after` polls after "stop" (never when None).
     struct Fake {
         lines: Arc<Mutex<Vec<String>>>,
         killed: Arc<Mutex<bool>>,
@@ -865,7 +789,6 @@ mod tests {
         let java = dir.join("java.exe");
         let calls = Arc::new(Mutex::new(vec![]));
         let spawner = FakeSpawner(calls.clone());
-        // No eula.txt in the folder: the public start refuses.
         assert!(matches!(start_server(&spawner, &dir, &java, 2048, &[]).err(), Some(StartError::EulaNotAccepted)));
         assert!(!eula_file(&dir).exists());
         let go = |java: &Path| start_checked(&spawner, &dir, java, 2048, &[], true).err();
@@ -873,7 +796,6 @@ mod tests {
         fs::write(&java, b"").unwrap();
         assert!(matches!(go(&java), Some(StartError::LauncherMissing)));
         fs::write(dir.join(LAUNCHER_JAR), b"").unwrap();
-        // A taken port is refused.
         let held = TcpListener::bind(("0.0.0.0", 0)).unwrap();
         let port = held.local_addr().unwrap().port();
         fs::write(props_file(&dir), format!("server-port={port}\n")).unwrap();

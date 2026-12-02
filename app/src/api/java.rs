@@ -1,9 +1,3 @@
-// The Java the game, the world preview and the servers run on (Java 25 for Minecraft 26.x). Two jobs, no interface:
-// find a Java 25 already on the PC and say which one and where, and, when there is none, say what Temurin's vendor API
-// offers (archive, size, checksum) and put a downloaded zip into Outpost Tools' own folder, `<root>/java/`, after
-// checking it. Nothing is installed in Windows and java.exe is never run: a Java home is read through its `release`
-// file. Network code sits behind `Fetch`, so tests run on saved answers.
-
 use std::{
     fs::{self, File},
     io::{Read, Write},
@@ -14,21 +8,13 @@ use std::{
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-// The game's Java: Minecraft 26.x needs 25 or newer.
 pub const MIN_MAJOR: u32 = 25;
 const JAVA_EXE: &str = "java.exe";
-// How deep below a scanned folder a home may sit: the official launcher keeps
-// runtime\java-runtime-delta\windows-x64\java-runtime-delta\bin.
+// The official launcher keeps its Java at runtime\java-runtime-delta\windows-x64\java-runtime-delta\bin.
 const SCAN_DEPTH: u32 = 4;
-// The folder an extraction works in before its result takes its final name, so a failed one leaves no half Java.
 const STAGING: &str = ".partial";
-// Where the previous Java waits while the new one is put in its place.
 const ASIDE: &str = ".previous";
 
-// ---------------------------------------------------------------------------------------------------------------
-// Finding a Java on the PC
-
-// Where a Java was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JavaSource {
     JavaHome,
@@ -42,28 +28,21 @@ pub enum JavaSource {
 pub struct JavaInstall {
     pub home: PathBuf,
     pub exe: PathBuf,
-    // JAVA_VERSION of the release file, such as "25.0.5".
     pub version: String,
     pub major: u32,
-    // "JRE" or "JDK" when the release file says.
     pub image_type: Option<String>,
     pub source: JavaSource,
 }
 
-// The places looked in, given as data so a test can name its own. They are tried in the order JAVA_HOME, PATH, then
-// `scanned`, which is the order of preference.
 #[derive(Debug, Clone, Default)]
 pub struct Locations {
     pub java_home: Vec<PathBuf>,
     pub path_dirs: Vec<PathBuf>,
-    // Folders that hold Java homes somewhere below them.
     pub scanned: Vec<(JavaSource, PathBuf)>,
 }
 
 impl Locations {
-    // The PC's own: JAVA_HOME, PATH, the official launcher's runtime folders, Prism's java folders, and the root's
-    // java/. The user-level JAVA_HOME of the registry is not read: a Windows that has just set it shows it to the
-    // programs opened afterwards.
+    // The registry's user-level JAVA_HOME is not read: programs opened after it is set see it in their environment.
     pub fn from_env(root: &Path) -> Locations {
         let var = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
         let join = |base: Option<PathBuf>, rest: &[&str]| base.map(|b| rest.iter().fold(b, |acc, part| acc.join(part)));
@@ -72,7 +51,6 @@ impl Locations {
         let path_dirs = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
         let mut scanned = Vec::new();
         let mut add = |source, dir: Option<PathBuf>| scanned.extend(dir.map(|d| (source, d)));
-        // The Store build of the launcher, the classic one, and the older install.
         add(
             JavaSource::OfficialLauncher,
             join(
@@ -82,7 +60,6 @@ impl Locations {
         );
         add(JavaSource::OfficialLauncher, join(var("APPDATA"), &[".minecraft", "runtime"]));
         add(JavaSource::OfficialLauncher, join(var("ProgramFiles(x86)"), &["Minecraft Launcher", "runtime"]));
-        // A Prism installed by the user, then the one Outpost Tools keeps.
         add(JavaSource::Prism, join(var("APPDATA"), &["PrismLauncher", "java"]));
         add(JavaSource::Prism, Some(root.join("prism-data").join("java")));
         add(JavaSource::Prism, Some(root.join("prism").join("java")));
@@ -91,12 +68,10 @@ impl Locations {
     }
 }
 
-// Where Outpost Tools puts the Java it downloads.
 pub fn java_dir(root: &Path) -> PathBuf {
     root.join("java")
 }
 
-// Every Java the locations hold that a release file describes, once each, in order of preference.
 pub fn find_all(locations: &Locations) -> Vec<JavaInstall> {
     let mut found: Vec<JavaInstall> = Vec::new();
     let mut add = |home: &Path, source: JavaSource| {
@@ -126,7 +101,6 @@ pub fn find_all(locations: &Locations) -> Vec<JavaInstall> {
     found
 }
 
-// The Java to use: the first in the order of preference that is at least `min_major`.
 pub fn find_java(locations: &Locations, min_major: u32) -> Option<JavaInstall> {
     find_all(locations).into_iter().find(|j| j.major >= min_major)
 }
@@ -138,7 +112,6 @@ fn strip_verbatim(path: PathBuf) -> PathBuf {
     }
 }
 
-// The homes below `dir`: folders holding bin\java.exe. A home is not searched inside.
 fn scan_homes(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     if dir.join("bin").join(JAVA_EXE).is_file() {
         out.push(dir.to_path_buf());
@@ -155,8 +128,6 @@ fn scan_homes(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     }
 }
 
-// A Java home read by its files alone: bin\java.exe must exist, and the release file gives the version. A home with
-// no readable release file is skipped, not run to ask.
 pub fn read_home(home: &Path, source: JavaSource) -> Option<JavaInstall> {
     let exe = home.join("bin").join(JAVA_EXE);
     if !exe.is_file() {
@@ -181,7 +152,6 @@ pub struct Release {
     pub image_type: Option<String>,
 }
 
-// The `release` file: KEY="value" lines. JAVA_VERSION gives the version.
 pub fn parse_release(text: &str) -> Option<Release> {
     let mut version = None;
     let mut image_type = None;
@@ -210,9 +180,6 @@ fn major_of(version: &str) -> Option<u32> {
     if first == 1 { number(parts.next()?) } else { Some(first) }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// What to download
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageType {
     Jre,
@@ -228,7 +195,6 @@ impl ImageType {
     }
 }
 
-// The newest Temurin build of a major version for Windows x64, as the vendor's API (Adoptium) lists it.
 pub fn assets_url(major: u32, image: ImageType) -> String {
     format!(
         "https://api.adoptium.net/v3/assets/latest/{major}/hotspot?architecture=x64&image_type={}&os=windows&vendor=eclipse",
@@ -239,16 +205,13 @@ pub fn assets_url(major: u32, image: ImageType) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JavaPackage {
     pub image: ImageType,
-    // Such as "jdk-25.0.5.1+2".
     pub release_name: String,
     pub file_name: String,
     pub url: String,
     pub size: u64,
-    // Lower-case hex SHA-256 of the zip.
     pub sha256: String,
 }
 
-// The package of an Adoptium answer: the zip of its first (newest) release. Ok(None) when the answer lists none.
 pub fn parse_assets(json: &[u8], image: ImageType) -> Result<Option<JavaPackage>, String> {
     let value: Value = serde_json::from_slice(json).map_err(|e| format!("Adoptium's answer is not JSON: {e}"))?;
     let Some(first) = value.as_array().ok_or("Adoptium's answer is not a list")?.first() else { return Ok(None) };
@@ -275,7 +238,6 @@ pub struct FetchError {
     pub message: String,
 }
 
-// Where the bytes of a public page come from. The program's is `Http`; tests give saved answers.
 pub trait Fetch {
     fn get(&self, url: &str) -> Result<Vec<u8>, FetchError>;
 }
@@ -285,7 +247,6 @@ pub struct Http {
 }
 
 impl Http {
-    // Names the program and its version, and nothing of the PC or its user.
     pub fn new() -> Http {
         let agent = ureq::Agent::config_builder()
             .user_agent(concat!("outpost-tools/", env!("CARGO_PKG_VERSION")))
@@ -295,7 +256,6 @@ impl Http {
         Http { agent }
     }
 
-    // For the archive: a short wait to connect and to be answered, a long one for the whole transfer.
     fn for_download() -> Http {
         let agent = ureq::Agent::config_builder()
             .user_agent(concat!("outpost-tools/", env!("CARGO_PKG_VERSION")))
@@ -329,9 +289,6 @@ impl Fetch for Http {
     }
 }
 
-// What Outpost Tools would download for `major`: the JRE when the vendor has one, else the JDK. A JRE is a third of
-// the size and is meant to hold what a game and a Fabric server run on (to validate by running the game on it); the
-// JDK is the fallback. Only "no such package" falls back: a network error is reported.
 pub fn plan_download(fetch: &dyn Fetch, major: u32) -> Result<JavaPackage, String> {
     for image in [ImageType::Jre, ImageType::Jdk] {
         match fetch.get(&assets_url(major, image)) {
@@ -347,9 +304,6 @@ pub fn plan_download(fetch: &dyn Fetch, major: u32) -> Result<JavaPackage, Strin
     Err(format!("Adoptium has no Windows x64 Java {major}"))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Downloading, checking and extracting
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
     Downloading,
@@ -357,7 +311,6 @@ pub enum Stage {
     Extracting,
 }
 
-// How far a stage is, in bytes. Called at every chunk: the interface throttles what it draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Progress {
     pub stage: Stage,
@@ -371,7 +324,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-// Copies a stream into a writer, counting the bytes, and returns the SHA-256 of what went through.
 fn copy_hashed(
     reader: &mut dyn Read,
     writer: &mut dyn Write,
@@ -395,13 +347,10 @@ fn copy_hashed(
     Ok(hex(hasher.finalize().as_slice()))
 }
 
-// Saves `package`'s zip to `dest`. This is the one call that downloads an archive, so no test runs it. The file is
-// checked by `install_zip`, not here.
 pub fn download(package: &JavaPackage, dest: &Path, on: OnProgress) -> Result<(), String> {
     download_url(&package.url, package.size, dest, on)
 }
 
-// The same for any file of a known size (Prism's zip too): the URL and the size are given.
 pub fn download_url(url: &str, size: u64, dest: &Path, on: OnProgress) -> Result<(), String> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("The download folder could not be made: {e}"))?;
@@ -410,8 +359,6 @@ pub fn download_url(url: &str, size: u64, dest: &Path, on: OnProgress) -> Result
     save_stream(&mut response.body_mut().as_reader(), dest, size, on)
 }
 
-// Writes a stream to `dest` and checks its length against the package's. A file that failed or came short is
-// removed, so no later step finds a partial archive.
 fn save_stream(reader: &mut dyn Read, dest: &Path, size: u64, on: OnProgress) -> Result<(), String> {
     let mut file = File::create(dest).map_err(|e| format!("The download file could not be made: {e}"))?;
     let result = copy_hashed(reader, &mut file, Stage::Downloading, size, on).and_then(|_| {
@@ -431,9 +378,6 @@ fn sha256_of_file(path: &Path, on: OnProgress) -> Result<String, String> {
     copy_hashed(&mut file, &mut std::io::sink(), Stage::Verifying, total, on)
 }
 
-// Checks `zip_path` against `sha256`, extracts it into `<root>/java/` and returns the Java it holds. The zip's
-// own top folder (Temurin's is "jdk-25.0.5.1+2-jre") becomes the Java's folder, replacing one of the same name.
-// The work happens in `<root>/java/.partial`, removed at the end whatever happened.
 pub fn install_zip(root: &Path, zip_path: &Path, sha256: &str, on: OnProgress) -> Result<JavaInstall, String> {
     let actual = sha256_of_file(zip_path, on)?;
     if !actual.eq_ignore_ascii_case(sha256) {
@@ -488,7 +432,6 @@ fn extract_into(java: &Path, staging: &Path, zip_path: &Path, on: OnProgress) ->
         Some(name) if home != staging => name.to_os_string(),
         _ => zip_path.file_stem().unwrap_or_default().to_os_string(),
     };
-    // Checked before anything is touched: a Java with no release file must not replace a working one.
     if read_home(home, JavaSource::OutpostTools).is_none() {
         return Err("The archive's Java has no readable release file.".to_string());
     }
@@ -498,8 +441,6 @@ fn extract_into(java: &Path, staging: &Path, zip_path: &Path, on: OnProgress) ->
         .ok_or_else(|| "The archive's Java has no readable release file.".to_string())
 }
 
-// Puts `new` at `target`. A previous Java there is renamed to `aside` first, and renamed back if the new one cannot
-// be moved in, so a failure leaves the old Java as it was. It is removed only once the new one is in place.
 fn swap_in(new: &Path, target: &Path, aside: &Path) -> Result<(), String> {
     let _ = fs::remove_dir_all(aside);
     let had_old = target.exists();
@@ -524,7 +465,6 @@ mod tests {
     const JRE_JSON: &str = include_str!("../../tests/fixtures/adoptium-jre.json");
     const JDK_JSON: &str = include_str!("../../tests/fixtures/adoptium-jdk.json");
 
-    // A scratch folder under the system's, removed when dropped.
     struct Scratch(PathBuf);
     impl Scratch {
         fn new(name: &str) -> Scratch {
@@ -549,7 +489,6 @@ mod tests {
         format!("IMPLEMENTOR=\"Eclipse Adoptium\"\nJAVA_VERSION=\"{version}\"\nIMAGE_TYPE=\"JRE\"\n")
     }
 
-    // A fake home: bin\java.exe (not a program, just a file) and a release file.
     fn fake_home(dir: &Path, version: &str) -> PathBuf {
         fs::create_dir_all(dir.join("bin")).unwrap();
         fs::write(dir.join("bin").join(JAVA_EXE), b"not a program").unwrap();
@@ -557,7 +496,6 @@ mod tests {
         dir.to_path_buf()
     }
 
-    // The zip a Temurin archive would be, tiny: a top folder with bin\java.exe, release and a file in lib.
     fn tiny_zip(path: &Path, top: &str, extra: Option<&str>) {
         let mut writer = zip::ZipWriter::new(File::create(path).unwrap());
         let options = zip::write::SimpleFileOptions::default();
@@ -628,15 +566,12 @@ mod tests {
         );
         let best = find_java(&locations, MIN_MAJOR).unwrap();
         assert_eq!((best.source, best.home), (JavaSource::OfficialLauncher, official));
-        // Without the launcher's, the next in order.
         let mut next = locations.clone();
         next.scanned.remove(0);
         assert_eq!(find_java(&next, MIN_MAJOR).unwrap().home, prism);
-        // Only the old one: none, but find_all still lists it.
         let only_old = Locations { java_home: vec![old], ..Locations::default() };
         assert!(find_java(&only_old, MIN_MAJOR).is_none());
         assert_eq!(find_all(&only_old).len(), 1);
-        // The root's own.
         let own_only =
             Locations { scanned: vec![(JavaSource::OutpostTools, s.0.join("root/java"))], ..Locations::default() };
         assert_eq!(find_java(&own_only, MIN_MAJOR).unwrap().home, own);
@@ -708,7 +643,6 @@ mod tests {
         assert_eq!(plan_download(&no_jre, 25).unwrap().image, ImageType::Jdk);
         let none = Saved(vec![("image_type=jre", Ok("[]")), ("image_type=jdk", Err(404))]);
         assert!(plan_download(&none, 25).is_err());
-        // A server error is not "no JRE": it is reported, not worked around.
         let down = Saved(vec![("image_type=jre", Err(503))]);
         assert!(plan_download(&down, 25).unwrap_err().contains("503"));
     }
@@ -726,15 +660,12 @@ mod tests {
         assert!(install.exe.is_file());
         assert!(root.join("java/jdk-25.0.5.1+2-jre/lib/modules").is_file());
         assert!(!root.join("java").join(STAGING).exists());
-        // Verifying then extracting, each ending at its total.
         let last = |stage| events.iter().rev().find(|p| p.stage == stage).copied().unwrap();
         assert_eq!(last(Stage::Verifying).done, last(Stage::Verifying).total);
         assert_eq!(last(Stage::Extracting).done, last(Stage::Extracting).total);
         assert!(last(Stage::Extracting).total >= 200_000);
-        // The root's java/ is now found by detection.
         let own = Locations { scanned: vec![(JavaSource::OutpostTools, java_dir(&root))], ..Locations::default() };
         assert_eq!(find_java(&own, 25).unwrap().home, install.home);
-        // Extracting again replaces it.
         install_zip(&root, &zip_path, &sha_of(&zip_path), &mut |_| {}).unwrap();
     }
 
@@ -782,12 +713,10 @@ mod tests {
         let target = s.0.join("java").join("jdk-25");
         fake_home(&target, "25.0.1");
         let aside = s.0.join("java").join(ASIDE);
-        // The new Java is missing, so moving it in fails.
         let error = swap_in(&s.0.join("nothing-here"), &target, &aside).unwrap_err();
         assert!(error.contains("put in place"), "{error}");
         assert_eq!(read_home(&target, JavaSource::OutpostTools).unwrap().version, "25.0.1");
         assert!(!aside.exists());
-        // A good swap replaces it and leaves nothing aside.
         let new = s.0.join("java").join(STAGING).join("jdk-25");
         fake_home(&new, "25.0.2");
         swap_in(&new, &target, &aside).unwrap();
@@ -854,7 +783,6 @@ mod tests {
         assert_eq!(copy_hashed(&mut &data[..], &mut again, Stage::Downloading, 0, &mut |_| {}).unwrap(), hash);
     }
 
-    // The real vendor answer, to see its shape has not moved. Network: run with --ignored.
     #[test]
     #[ignore]
     fn adoptium_still_answers_as_saved() {
