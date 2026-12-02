@@ -1,36 +1,21 @@
-//! The 43 settings of the pack's Tectonic config that the page knows, in the order of its `known` table
-//! (preview.html lines 660-677): which group each goes in, its label (the page's `text.settings`, lines
-//! 532-574), its range and step, and the pack's value.
-//!
-//! The pack values are those of the run "tectonic", the run cap-1, in that out folder's `run.json`. They are
-//! copied here once: they are what a window with no pack shows. With a pack, the pack's values are the ones its
-//! `config/tectonic.json` holds when the window starts (`PreviewApp::with_runs`), and after each apply. A run's own
-//! `run.json` is read at runtime (`world::Made`), for the form and the "up to date" test, not for these. Each setting
-//! also carries Tectonic's own default, the second fixed set a form can be put back to.
-
 use mere_ui::NumberSpec;
 
 #[derive(Copy, Clone, Debug)]
 pub enum Kind {
     Number(NumberSpec),
-    /// A setting with no range: shown as on or off.
     Switch,
 }
 
 #[derive(Copy, Clone, Debug)]
 pub struct Setting {
     pub key: &'static str,
-    /// Index in `text::GROUPS`.
     pub group: usize,
     pub label: &'static str,
     pub kind: Kind,
     pub pack: f64,
-    /// Tectonic's own default (its `ConfigState.java`, branch rewrite-squared, with `HeightLimits.DEFAULT` and
-    /// `NoiseState.DEFAULT`): what the mod does with no config. UNVERIFIED against the jar the pack installs.
     pub original: f64,
 }
 
-/// The values of the pack, in `SETTINGS` order.
 pub const SETTINGS: [Setting; 43] = [
     Setting { key: "temperature_scale", group: 0, label: "Temperature scale", kind: Kind::Number(NumberSpec { min: 0.03, max: 0.5, step: 0.01 }), pack: 0.05, original: 0.25 },
     Setting { key: "vegetation_scale", group: 0, label: "Vegetation scale", kind: Kind::Number(NumberSpec { min: 0.03, max: 0.5, step: 0.01 }), pack: 0.05, original: 0.25 },
@@ -77,8 +62,6 @@ pub const SETTINGS: [Setting; 43] = [
     Setting { key: "remove_frozen_ocean_ice", group: 4, label: "No ice on frozen oceans", kind: Kind::Switch, pack: 0.0, original: 0.0 },
 ];
 
-/// Indices into `SETTINGS` for each group, in `SETTINGS` order (the page appends each setting to its group
-/// as it walks `known`, so "Tectonic" is the last of the relief group).
 pub fn grouped() -> [Vec<usize>; 5] {
     let mut out: [Vec<usize>; 5] = Default::default();
     for (i, s) in SETTINGS.iter().enumerate() {
@@ -87,7 +70,6 @@ pub fn grouped() -> [Vec<usize>; 5] {
     out
 }
 
-/// The pack's values, in `SETTINGS` order.
 pub fn pack_values() -> [f64; 43] {
     let mut v = [0.0; 43];
     for (i, s) in SETTINGS.iter().enumerate() {
@@ -96,7 +78,6 @@ pub fn pack_values() -> [f64; 43] {
     v
 }
 
-/// Tectonic's own defaults, in `SETTINGS` order.
 pub fn original_values() -> [f64; 43] {
     let mut v = [0.0; 43];
     for (i, s) in SETTINGS.iter().enumerate() {
@@ -105,27 +86,19 @@ pub fn original_values() -> [f64; 43] {
     v
 }
 
-/// Whether two values of a setting are one, everywhere the preview asks (a field that differs from the pack, Apply,
-/// the run that made the map, the history's changes): the pack's file holds a value to the millionth, Apply writes it
-/// so, so two values that round to one millionth are one. Two missing values (NaN, a null kept in a file) are one too.
 pub fn same_value(a: f64, b: f64) -> bool {
     let millionth = |v: f64| (v * 1e6).round() / 1e6;
     (millionth(a) - millionth(b)).abs() <= 1e-9 || (a.is_nan() && b.is_nan())
 }
 
-/// `same_value` for every setting.
 pub fn same_values(a: &[f64; 43], b: &[f64; 43]) -> bool {
     a.iter().zip(b).all(|(x, y)| same_value(*x, *y))
 }
 
-/// A value as a number field writes it (`mere-ui`'s `js_number`: Rust's shortest round trip, -0 as "0").
 pub fn shown(v: f64) -> String {
     format!("{}", if v == 0.0 { 0.0 } else { v })
 }
 
-/// The longest text a number field of these settings can show: the pack's value, the two ends of the range, and
-/// every value the arrow keys reach from `min` by `step` (rounded to the digits `step` and `min` have, as the
-/// field does, so that 0.025 steps do not print float dust). A typed value can be longer; it scrolls.
 pub fn widest_number_text() -> String {
     let digits = |x: f64| shown(x).split_once('.').map_or(0, |(_, d)| d.len());
     let mut widest = String::new();

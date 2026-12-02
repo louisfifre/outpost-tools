@@ -1,13 +1,3 @@
-//! The section's model, read and played the way the page does (preview.html lines 1909-2204): the cuts and the
-//! ore rules the server loaded, the ground of a cut, and the ores played on it with the game's own way of drawing a
-//! height and of shaping a vein.
-//!
-//! Every number of the play is an f64 and every step is in the page's order of evaluation (each `draw()` included),
-//! because the page's own code run by Node is the test: the figures and the drawn layer must agree byte for byte.
-//! Integers appear only where an array is indexed. `Math.round` is `(v + 0.5).floor()`.
-//!
-//! Not built: `veinOf` and the `everywhere` rows (they belong to the ores settings group, which has no editor yet).
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -15,40 +5,29 @@ use crate::colour::hash_of;
 use crate::json::Json;
 use crate::world::World;
 
-/// Line 1918: the order of the ores, in the list and in the drawn layer (a cell holds the kind plus one).
 pub const ORE_KINDS: [&str; 8] = ["coal", "copper", "iron", "gold", "lapis", "redstone", "diamond", "emerald"];
-/// Lines 1916-1917.
 pub const ORE_COLOURS: [[u8; 3]; 8] =
     [[24, 24, 24], [231, 124, 86], [227, 192, 170], [252, 238, 75], [42, 95, 208], [255, 31, 31], [93, 236, 245], [23, 221, 98]];
-/// Line 1919.
 pub const WATER: [u8; 3] = [47, 92, 158];
 pub const LAVA: [u8; 3] = [226, 102, 26];
 pub const ROCK: [u8; 3] = [128, 128, 128];
 pub const DEEP: [u8; 3] = [80, 80, 86];
 pub const EARTH: [u8; 3] = [139, 99, 68];
-/// Line 1930: a cave is a hollow, darker than the rock around it.
 pub const CAVE: [u8; 3] = [46, 42, 40];
-/// Line 1921: the top layers no ore replaces.
 pub const EARTH_DEPTH: f64 = 3.0;
-/// Line 1923: ore near the ground is counted down to this depth, apart under low and under high ground.
 pub const NEAR_DEPTH: f64 = 64.0;
 pub const HIGH_GROUND: f64 = 80.0;
-/// Line 1927.
 pub const COUNTED_CHUNKS: usize = 512;
-/// Line 1929: the ores drawn are those of a slice this thick, in blocks across the cut.
 pub const DRAWN_SLICE: (f64, f64) = (6.0, 10.0);
 
-/// One cut of the section: the line it follows and what the generator answered along it.
 #[derive(Clone, Debug)]
 pub struct Cut {
     pub file: String,
     pub x: f64,
     pub z: f64,
-    /// Read when the section is loaded; None when the file is missing or is not `length * height` bytes long.
     pub cells: Option<Vec<u8>>,
 }
 
-/// A rule that counts its depth from the ground (line 1950): tries per chunk, nearest and deepest depth.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Anchored {
     pub count: f64,
@@ -59,9 +38,7 @@ pub struct Anchored {
 #[derive(Clone, Debug)]
 pub struct Rule {
     pub id: String,
-    /// Its place in `ores.placements`, which is what `Section::biomes` lists.
     pub index: usize,
-    /// An index in `ORE_KINDS`.
     pub kind: usize,
     pub config: Json,
     pub placement: Vec<Json>,
@@ -69,7 +46,6 @@ pub struct Rule {
     pub anchored: Option<Anchored>,
 }
 
-/// A row of what is added under the ground (line 1990): one per anchored rule of the mods.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
     pub id: String,
@@ -86,11 +62,9 @@ pub struct Section {
     pub min_y: f64,
     pub cuts: Vec<Cut>,
     pub rules: Vec<Rule>,
-    /// Surface biome id to the placements (by index) it lists.
     pub biomes: BTreeMap<String, Vec<usize>>,
 }
 
-/// Line 1932.
 fn bare(s: &str) -> &str {
     s.strip_prefix("minecraft:").unwrap_or(s)
 }
@@ -102,13 +76,10 @@ fn string(j: Option<&Json>) -> Option<&str> {
     }
 }
 
-/// `bare(step.type)`; a step without a type reads "undefined", as the page's template string does.
 fn step_type(step: &Json) -> &str {
     bare(string(step.get("type")).unwrap_or("undefined"))
 }
 
-/// Lines 1933-1937 without a regular expression: the text after the last ':' must be an optional "deepslate_",
-/// then one of the kinds, then "_ore".
 pub fn ore_kind(state_id: &str) -> Option<usize> {
     let (_, name) = state_id.rsplit_once(':')?;
     let name = name.strip_prefix("deepslate_").unwrap_or(name);
@@ -124,9 +95,6 @@ fn rule_kind(config: &Json) -> Option<usize> {
     }
 }
 
-/// Lines 1939-1941: a number a data pack may write as a plain value or as a draw between two bounds. A uniform
-/// with a bound missing gives None where the page's array would hold `undefined` and go on to NaN: the Node
-/// comparison of `playable` shows the data does not reach it.
 pub fn bounds(v: &Json) -> Option<(f64, f64)> {
     match v {
         Json::Num(n) => Some((*n, *n)),
@@ -135,7 +103,6 @@ pub fn bounds(v: &Json) -> Option<(f64, f64)> {
             if kind.ends_with("constant") {
                 bounds(v.get("value")?)
             } else if kind.ends_with("uniform") {
-                // `a ?? b`: the second only when the first is absent or null.
                 let pick = |key: &str| {
                     let first = v.get(key).filter(|j| **j != Json::Null);
                     first.or_else(|| v.get("value").and_then(|x| x.get(key))).and_then(Json::num)
@@ -149,7 +116,6 @@ pub fn bounds(v: &Json) -> Option<(f64, f64)> {
     }
 }
 
-/// Lines 1942-1947.
 fn playable(placement: &[Json]) -> bool {
     const STEPS: [&str; 7] = ["count", "rarity_filter", "in_square", "height_range", "heightmap", "offset", "biome"];
     const HEIGHTS: [&str; 5] = ["constant", "uniform", "trapezoid", "biased_to_bottom", "very_biased_to_bottom"];
@@ -162,7 +128,6 @@ fn playable(placement: &[Json]) -> bool {
     })
 }
 
-/// Lines 1950-1963: the ground's height, then steps down.
 fn anchored(placement: &[Json]) -> Option<Anchored> {
     let at = placement.iter().position(|s| step_type(s) == "heightmap")?;
     if placement.iter().any(|s| step_type(s) == "height_range") {
@@ -177,13 +142,11 @@ fn anchored(placement: &[Json]) -> Option<Anchored> {
         from -= y.1;
         to -= y.0;
     }
-    // `find(...)?.count ?? 1`: the first count step; a missing or null count is 1.
     let count = placement.iter().find(|s| step_type(s) == "count").and_then(|s| s.get("count")).filter(|j| **j != Json::Null);
     let count = bounds(count.unwrap_or(&Json::Num(1.0)))?;
     (from >= 0.0).then_some(Anchored { count: count.1, from, to })
 }
 
-/// `Math.round`.
 fn round(v: f64) -> f64 {
     (v + 0.5).floor()
 }
@@ -192,8 +155,6 @@ fn obj(fields: Vec<(&str, Json)>) -> Json {
     Json::Obj(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
 }
 
-/// Lines 1966-1973: the same depth written the way a data pack must, several steps of 16 blocks at most, each
-/// drawn between its share of the two bounds.
 pub fn steps_down(from: f64, to: f64) -> Vec<Json> {
     let parts = (to / 16.0).ceil().max(1.0);
     (0..parts as usize)
@@ -216,7 +177,6 @@ fn read_json(path: &Path) -> Option<Json> {
 }
 
 impl Section {
-    /// `loadSection` (1975-1982): None unless section.json lists cuts and ores.json parses.
     pub fn load(dir: &Path) -> Option<Section> {
         let meta = read_json(&dir.join("section.json"))?;
         let ores = read_json(&dir.join("ores.json"))?;
@@ -227,7 +187,6 @@ impl Section {
         let mut cuts = Vec::new();
         for cut in list {
             let file = cut.get("file").and_then(Json::text).unwrap_or_default();
-            // The page reads a file by its name in the data folder and nothing else.
             let name = Path::new(&file).file_name().map(|n| n.to_owned());
             let cells = name.and_then(|n| std::fs::read(dir.join(n)).ok()).filter(|b| b.len() == length * height);
             cuts.push(Cut { file, x: cut.get("x")?.num()?, z: cut.get("z")?.num()?, cells });
@@ -251,12 +210,10 @@ impl Section {
         Some(Section { length, height, min_y, cuts, rules, biomes })
     }
 
-    /// The y of the top row of a cut.
     pub fn top_y(&self) -> f64 {
         self.min_y + self.height as f64 - 1.0
     }
 
-    /// Line 1990: what the mods already add under the ground, one row per anchored rule.
     pub fn rows_of_mods(&self) -> Vec<Row> {
         self.rules
             .iter()
@@ -264,28 +221,21 @@ impl Section {
             .collect()
     }
 
-    /// Line 2389: the rules that use a placement step this page cannot play.
     pub fn unplayed(&self) -> usize {
         self.rules.iter().filter(|r| !r.playable).count()
     }
 }
 
-/// The ground of a cut, once per cut (lines 2008-2034).
 #[derive(Clone, Debug)]
 pub struct Ground {
-    /// The first block that is not air, and the first that is neither air nor water (the sea floor under a sea),
-    /// per column, plus one.
     pub surface: Vec<f64>,
     pub floor: Vec<f64>,
     pub chunks: usize,
-    /// 1 where the chunk lies under high ground.
     pub high: Vec<u8>,
-    /// The surface biome of each chunk, which says which rules it plays.
     pub biomes: Vec<Option<String>>,
     pub top: f64,
     pub bottom: f64,
     pub peak: usize,
-    /// Rows of empty sky above the highest ground, left out of the drawing.
     pub crop: usize,
     pub rows: usize,
 }
@@ -298,7 +248,6 @@ pub fn ground_of(world: &World, section: &Section, cells: &[u8], cut: &Cut) -> G
     let mut floor = vec![min_y; l];
     for x in 0..l {
         let mut seen = false;
-        // y from the top down: row r is y = top_y - r.
         for r in 0..h {
             let cell = cells[r * l + x];
             let y = top_y - r as f64;
@@ -331,42 +280,33 @@ pub fn ground_of(world: &World, section: &Section, cells: &[u8], cut: &Cut) -> G
         }
         bottom = bottom.min(floor[x]);
     }
-    // The empty sky above the highest ground is left out of the drawing.
     let crop = (top_y - top - 24.0).max(0.0) as usize;
     Ground { surface, floor, chunks, high, biomes, top, bottom, peak, crop, rows: h - crop }
 }
 
-/// The page's `drawOf` (1998-2006): a mulberry32 stream that depends on its name alone, so the same rule gives the
-/// same veins from one play to the next.
 pub struct Draw(u32);
 
 impl Draw {
     pub fn new(name: &str) -> Draw {
-        // `Math.floor(hashOf(name) * 4294967296) | 0`: the hash is a 32-bit number divided by 2^32, so this is it back.
         Draw((hash_of(name) * 4294967296.0) as u32)
     }
 
-    /// Math.imul gives the low 32 bits of the product, which is what a wrapping multiply of u32 gives.
     pub fn next(&mut self) -> f64 {
         self.0 = self.0.wrapping_add(0x6D2B79F5);
         let a = self.0;
         let mut t = (a ^ (a >> 15)).wrapping_mul(1 | a);
-        // `t + imul(..) ^ t` is `(t + imul(..)) ^ t`.
         t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
         (t ^ (t >> 14)) as f64 / 4294967296.0
     }
 }
 
-/// What one ore shows in the list: blocks per chunk near the ground, under low and under high ground.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OreFigure {
     pub low: Option<f64>,
     pub high: Option<f64>,
-    /// The plays (rule or row names) that make it, in play order.
     pub from: Vec<String>,
 }
 
-/// A height draw of the game (lines 2049-2064), its anchors already turned into y.
 #[derive(Clone, Copy, Debug)]
 enum Height {
     Constant(f64),
@@ -376,14 +316,12 @@ enum Height {
     VeryBiased { low: f64, top: f64, inner: f64 },
 }
 
-/// One placement step, read from its JSON once per play instead of once per try.
 #[derive(Clone, Copy, Debug)]
 enum Step {
     Count(f64, f64),
     Rarity(f64),
     InSquare,
     Height(Height),
-    /// True for a heightmap name that holds OCEAN_FLOOR.
     Heightmap(bool),
     Offset([(f64, f64); 3]),
     Pass,
@@ -395,7 +333,6 @@ fn number(j: Option<&Json>) -> f64 {
 
 impl Step {
     fn compile(step: &Json, min_y: f64, top_y: f64) -> Step {
-        // Line 2046.
         let anchor = |v: Option<&Json>| match v {
             Some(v) if v.get("absolute").is_some() => number(v.get("absolute")),
             Some(v) if v.get("above_bottom").is_some() => min_y + number(v.get("above_bottom")),
@@ -432,19 +369,16 @@ impl Step {
     }
 }
 
-/// One rule, or one row, to play.
 #[derive(Clone, Debug)]
 struct OnePlay {
     name: String,
     kind: usize,
-    /// The placement the surface biome must list.
     rule: usize,
     size: f64,
     skip: f64,
     steps: Vec<Step>,
 }
 
-/// What a play keeps across the veins: the box of blocks met (line 2135) and the balls of a vein.
 struct Scratch {
     met: Vec<i32>,
     stamp: i32,
@@ -471,23 +405,19 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    /// Line 2044.
     fn cell_at(&self, x: f64, y: f64) -> u8 {
         if x < 0.0 || x >= self.l || y < self.min_y || y > self.top_y { 0 } else { self.cells[((self.top_y - y) * self.l + x) as usize] }
     }
 }
 
-/// `clamp(v, 0, L - 1)` as an index.
 fn index(v: f64, l: f64) -> usize {
     v.min(l - 1.0).max(0.0) as usize
 }
 
-/// Line 2047.
 fn between(low: f64, top: f64, draw: &mut Draw) -> f64 {
     if top < low { low } else { low + (draw.next() * (top - low + 1.0)).floor() }
 }
 
-/// Line 2045: a draw between two bounds, one number of the stream whatever the bounds.
 fn int(low: f64, top: f64, draw: &mut Draw) -> f64 {
     low + (draw.next() * (top - low + 1.0)).floor()
 }
@@ -506,7 +436,6 @@ fn height(h: Height, draw: &mut Draw) -> f64 {
             low + a + b
         }
         Height::Biased { low, top, inner } => {
-            // The outer draw is read first, then the inner one inside its factor.
             let outer = draw.next();
             let inner_draw = draw.next();
             low + (outer * ((inner_draw * (top - low - inner + 1.0).max(1.0)).floor() + inner)).floor()
@@ -519,7 +448,6 @@ fn height(h: Height, draw: &mut Draw) -> f64 {
     }
 }
 
-/// Lines 2066-2088: where a rule tries, in one chunk.
 fn tries(steps: &[Step], x0: f64, draw: &mut Draw, ctx: &Ctx) -> Vec<[f64; 3]> {
     let mut places = vec![[x0, 0.0, 0.0]];
     for step in steps {
@@ -564,8 +492,6 @@ fn tries(steps: &[Step], x0: f64, draw: &mut Draw, ctx: &Ctx) -> Vec<[f64; 3]> {
     places
 }
 
-/// Lines 2090-2134: a vein, the way the game's ore feature shapes it: balls along a short slanted line. `put` is
-/// called with every block, and may draw from the same stream.
 fn vein(ox: f64, oy: f64, oz: f64, size: f64, draw: &mut Draw, s: &mut Scratch, put: &mut dyn FnMut(&mut Draw, f64, f64, f64)) {
     let angle = draw.next() * std::f64::consts::PI;
     let reach = size / 8.0;
@@ -575,13 +501,11 @@ fn vein(ox: f64, oy: f64, oz: f64, size: f64, draw: &mut Draw, s: &mut Scratch, 
     let z1 = oz - angle.cos() * reach;
     let y0 = oy + (draw.next() * 3.0).floor() - 2.0;
     let y1 = oy + (draw.next() * 3.0).floor() - 2.0;
-    // An integer size is the only one a pack writes; anything else makes no balls.
     let n = if size.is_finite() && size > 0.0 { size as usize } else { 0 };
     if s.balls.len() < n * 4 {
         s.balls = vec![0.0; n * 4];
     }
     let balls = &mut s.balls;
-    // Each ball is four numbers in a row: its centre, then its radius.
     for i in 0..n {
         let t = i as f64 / size;
         let r = draw.next() * size / 16.0;
@@ -590,7 +514,6 @@ fn vein(ox: f64, oy: f64, oz: f64, size: f64, draw: &mut Draw, s: &mut Scratch, 
         balls[i * 4 + 2] = z0 + (z1 - z0) * t;
         balls[i * 4 + 3] = (((std::f64::consts::PI * t).sin() + 1.0) * r + 1.0) / 2.0;
     }
-    // A ball inside another one adds nothing.
     for i in 0..n.saturating_sub(1) {
         for j in i + 1..n {
             let (a, b) = (i * 4, j * 4);
@@ -608,7 +531,6 @@ fn vein(ox: f64, oy: f64, oz: f64, size: f64, draw: &mut Draw, s: &mut Scratch, 
             }
         }
     }
-    // A block two balls share is placed once: the blocks met are marked in a box around the try.
     s.stamp += 1;
     let stamp = s.stamp;
     let (bx, by, bz) = (ox.floor() - 16.0, oy - 16.0, oz.floor() - 16.0);
@@ -651,8 +573,6 @@ fn vein(ox: f64, oy: f64, oz: f64, size: f64, draw: &mut Draw, s: &mut Scratch, 
     }
 }
 
-/// Lines 2150-2167: one rule played on one chunk, `out` called with every block of ore it places. `near_only`
-/// leaves out the tries too deep to reach the counted depth.
 fn play_chunk(ctx: &Ctx, play: &OnePlay, c: usize, replay: usize, near_only: bool, s: &mut Scratch, out: &mut dyn FnMut(f64, f64, f64)) {
     let listed = ctx.ground.biomes[c].as_ref().and_then(|b| ctx.section.biomes.get(b)).is_some_and(|l| l.contains(&play.rule));
     if !listed {
@@ -669,7 +589,6 @@ fn play_chunk(ctx: &Ctx, play: &OnePlay, c: usize, replay: usize, near_only: boo
         if y < f && y >= f - EARTH_DEPTH {
             return;
         }
-        // A vein in the open is often thrown away, block by block: the game looks at the six neighbours, the cut has four.
         let closed = ctx.cell_at(x - 1.0, y) != 0 && ctx.cell_at(x + 1.0, y) != 0 && ctx.cell_at(x, y - 1.0) != 0 && ctx.cell_at(x, y + 1.0) != 0;
         if skip > 0.0 && (skip >= 1.0 || draw.next() < skip) && !closed {
             return;
@@ -677,7 +596,6 @@ fn play_chunk(ctx: &Ctx, play: &OnePlay, c: usize, replay: usize, near_only: boo
         out(x, y, z);
     };
     for [x, y, z] in tries(&play.steps, (c * 16) as f64, &mut draw, ctx) {
-        // A try far above the ground meets only air; a vein reaches 12 blocks at most from its try.
         let a = floor[index(x - 8.0, ctx.l)];
         let b = floor[index(x, ctx.l)];
         let d = floor[index(x + 8.0, ctx.l)];
@@ -692,21 +610,16 @@ fn play_chunk(ctx: &Ctx, play: &OnePlay, c: usize, replay: usize, near_only: boo
     }
 }
 
-/// The ores played on one cut: the figures, and the layer drawn chunk by chunk as the cut comes into sight.
 #[derive(Clone, Debug)]
 pub struct Play {
     pub per_chunk: [Option<OreFigure>; 8],
-    /// `length * height` bytes, row-major from the top: 0 none, else the ore kind plus one.
     pub layer: Vec<u8>,
     pub drawn: Vec<bool>,
-    /// The chunk plays the figures are counted over.
     pub counted: usize,
-    /// Rises whenever a chunk is newly drawn, so a picture knows its layer changed.
     pub version: u32,
     plays: Vec<OnePlay>,
 }
 
-/// Lines 2041-2204. `rows` come from `rows_of_mods` only, so each has its rule; one without is skipped.
 pub fn ore_play(world: &World, section: &Section, at: usize, ground: &Ground, rows: &[Row]) -> Play {
     let cells = section.cuts[at].cells.as_deref().expect("a cut that is played has its cells");
     let ctx = Ctx { seed: &world.seed, at, section, cells, ground, l: section.length as f64, min_y: section.min_y, top_y: section.top_y() };
@@ -731,8 +644,6 @@ pub fn ore_play(world: &World, section: &Section, at: usize, ground: &Ground, ro
         plays.push(OnePlay { name: added.id.clone(), kind: added.kind, rule: rule.index, size, skip, steps });
     }
 
-    // The figures: blocks per chunk near the ground, under low and under high ground, counted over a sample of the
-    // same size whatever the length of the cut (every chunk several times over, or one in so many).
     let chunks = ground.chunks;
     let replays = round(COUNTED_CHUNKS as f64 / chunks as f64).max(1.0) as usize;
     let sample: Vec<usize> = if chunks <= COUNTED_CHUNKS {
@@ -782,13 +693,10 @@ pub fn ore_play(world: &World, section: &Section, at: usize, ground: &Ground, ro
 }
 
 impl Play {
-    /// Lines 2193-2202: the ores of a thin slice across the cut, played on the chunks looked at only, as they come
-    /// into sight, once each.
     pub fn draw_chunks(&mut self, world: &World, section: &Section, at: usize, ground: &Ground, from: i64, to: i64) {
         let cells = section.cuts[at].cells.as_deref().expect("a cut that is drawn has its cells");
         let ctx = Ctx { seed: &world.seed, at, section, cells, ground, l: section.length as f64, min_y: section.min_y, top_y: section.top_y() };
         let Play { layer, drawn, plays, version, .. } = self;
-        // Made at the first chunk to draw: the cut is drawn at each frame, and most frames draw no new chunk.
         let mut scratch: Option<Scratch> = None;
         let (first, last) = (from.max(0), to.min(ground.chunks as i64 - 1));
         for c in first..=last {
@@ -803,7 +711,6 @@ impl Play {
                 let kind = (play.kind + 1) as u8;
                 play_chunk(&ctx, play, c, 0, false, scratch, &mut |x, y, z| {
                     if z >= DRAWN_SLICE.0 && z < DRAWN_SLICE.1 {
-                        // A typed array drops a write whose index is not an integer inside it.
                         let i = (ctx.top_y - y) * ctx.l + x;
                         if i >= 0.0 && i < layer.len() as f64 && i.fract() == 0.0 {
                             layer[i as usize] = kind;
@@ -815,7 +722,6 @@ impl Play {
     }
 }
 
-/// A cut as it is looked at: its ground and the ores played on it.
 pub struct Shown {
     pub at: usize,
     pub ground: Ground,
@@ -823,7 +729,6 @@ pub struct Shown {
 }
 
 impl Shown {
-    /// None without a section or without that cut's cells.
     pub fn new(world: &World, at: usize) -> Option<Shown> {
         let section = world.section.as_ref()?;
         let cut = section.cuts.get(at)?;
@@ -876,14 +781,12 @@ mod tests {
             assert_eq!(bounds(s.get("y").unwrap()), Some((-16.0, -4.0)));
             assert_eq!(s.get("x").and_then(Json::num), Some(0.0));
         }
-        // A shallow depth is one step.
         assert_eq!(steps_down(0.0, 10.0).len(), 1);
         assert_eq!(steps_down(0.0, 0.0).len(), 1);
     }
 
     #[test]
     fn a_rule_counted_from_the_ground_is_anchored() {
-        // The shape of exploration:ore/iron_near_ground: 4 tries, the ground, then 9 to 40 blocks under it.
         let placement = parse(
             r#"[{"type":"minecraft:count","count":{"type":"minecraft:uniform","min_inclusive":1,"max_inclusive":4}},
                 {"type":"minecraft:in_square"},
@@ -894,13 +797,10 @@ mod tests {
         );
         let list = placement.array().unwrap();
         assert!(playable(list));
-        // Two steps down: nearest 4 + 5 = 9, deepest 16 + 16 = 32.
         assert_eq!(anchored(list), Some(Anchored { count: 4.0, from: 9.0, to: 32.0 }));
-        // A height range makes it a rule of its own height.
         let ranged = parse(r#"[{"type":"minecraft:height_range","height":{"type":"minecraft:uniform","min_inclusive":{"absolute":0},"max_inclusive":{"absolute":9}}}]"#);
         assert!(playable(ranged.array().unwrap()));
         assert_eq!(anchored(ranged.array().unwrap()), None);
-        // A step the page cannot play.
         assert!(!playable(parse(r#"[{"type":"minecraft:noise_based_count"}]"#).array().unwrap()));
     }
 
@@ -937,7 +837,6 @@ mod tests {
 
     #[test]
     fn the_ground_of_a_small_cut() {
-        // 32 x 8, y from 0 to 7: rock under y 4 everywhere, a pool two deep over column 5, a cave at y 2 in column 9.
         let (l, h) = (32usize, 8usize);
         let mut cells = vec![0u8; l * h];
         let mut set = |x: usize, y: usize, v: u8| cells[(7 - y) * l + x] = v;
@@ -964,7 +863,6 @@ mod tests {
 
     #[test]
     fn a_tall_empty_sky_is_cropped() {
-        // 16 x 64: ground at y 3, topY 63: the sky above the top is 60 rows less 24 kept.
         let (l, h) = (16usize, 64usize);
         let mut cells = vec![0u8; l * h];
         for x in 0..l {
@@ -978,13 +876,11 @@ mod tests {
     }
 
     thread_local! {
-        /// How many `Scratch` this thread made.
         pub(super) static SCRATCHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 
     #[test]
     fn a_frame_that_draws_no_new_chunk_makes_no_scratch() {
-        // 32 x 8, rock under y 4: two chunks, no rule to play.
         let (l, h) = (32usize, 8usize);
         let mut cells = vec![0u8; l * h];
         for x in 0..l {

@@ -1,8 +1,3 @@
-//! The page's `measure` (preview.html 1255-1322) and the lists it feeds (`listOf`, `structureList`, `bands`,
-//! 1326-1370), and the cells `showFigures` makes of the figures (1498-1538). Numbers are f64 and accumulate in
-//! the page's order, so that every digit the page shows is the one shown here: `tests/page_figures.rs` runs the
-//! page's own code with Node and compares bit for bit.
-
 use crate::bands::{HEIGHT_STEPS, SEA_DEPTHS, band_colours, band_names};
 use crate::colour::{self, temperature_colour};
 use crate::json::Json;
@@ -11,9 +6,6 @@ use crate::paint::{MAP_VIEWS, View, rows};
 use crate::text;
 use crate::world::World;
 
-/// Sizes of the zones made of touching points that share a value (`zones`, 1235-1253): scan order, a flood fill
-/// over the four neighbours with an explicit stack. A zone's size does not depend on the order, but the sums
-/// that follow do, in floating point, so the page's order is kept.
 pub fn zones<T: Copy + PartialEq>(value_at: &[T], n: usize, mut each: impl FnMut(T, usize)) {
     let total = n * n;
     let mut seen = vec![false; total];
@@ -56,8 +48,6 @@ pub fn zones<T: Copy + PartialEq>(value_at: &[T], n: usize, mut each: impl FnMut
     }
 }
 
-/// `world.figures` (1310-1320). A figure the map's detail cannot give is None; one that is not a number
-/// (an area with no land has no typical biome) is read as missing wherever it is asked for by key.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Figures {
     pub ocean: f64,
@@ -73,7 +63,6 @@ pub struct Figures {
 }
 
 impl Figures {
-    /// `f[key]` for the keys the figures and the history name: None where the page has null (or, here, NaN).
     pub fn get(&self, key: &str) -> Option<f64> {
         let v = match key {
             "flat" => self.flat,
@@ -88,7 +77,6 @@ impl Figures {
         v.filter(|v| v.is_finite())
     }
 
-    /// `JSON.stringify(figures)`: the page's key order, `null` for a missing or non-finite number.
     pub fn to_json(&self) -> String {
         let n = |v: f64| json_number(Some(v));
         format!(
@@ -106,8 +94,6 @@ impl Figures {
         )
     }
 
-    /// The figures of `preview.before`. A missing step reads 16 (line 1499: `before.step ?? 16`); a null in
-    /// a plain number reads NaN, which compares as unequal and shows no change.
     pub fn from_json(j: &Json) -> Option<Figures> {
         let Json::Obj(_) = j else { return None };
         let plain = |k: &str| j.get(k).and_then(Json::num).unwrap_or(f64::NAN);
@@ -127,7 +113,6 @@ impl Figures {
     }
 }
 
-/// What JSON.stringify writes for a number: nothing finite is `null`, and -0 is 0.
 pub fn json_number(v: Option<f64>) -> String {
     match v {
         Some(v) if v.is_finite() => if v == 0.0 { "0".to_string() } else { format!("{v}") },
@@ -135,7 +120,6 @@ pub fn json_number(v: Option<f64>) -> String {
     }
 }
 
-/// One list beside the map: the rows' ids, names, colours and sizes (`listOf`).
 #[derive(Clone, Debug, Default)]
 pub struct List {
     pub ids: Vec<String>,
@@ -143,13 +127,10 @@ pub struct List {
     pub colours: Vec<[u8; 3]>,
     pub cells: Vec<f64>,
     pub widths: Vec<f64>,
-    /// Structures are counted, not measured in area.
     pub counted: bool,
-    /// What the shares are of: the points of the map, or the structures there are.
     pub total: f64,
 }
 
-/// What `measure` gives (`cells`, `widths`, `absent`, `figures`), and the five lists, by `View::index`.
 #[derive(Clone, Debug, Default)]
 pub struct Measured {
     pub cells: Vec<f64>,
@@ -159,7 +140,6 @@ pub struct Measured {
     pub lists: [Option<List>; MAP_VIEWS],
 }
 
-/// `measure` (1255-1322). `listed` says `preview.json` has `possible`: only then is there a total of biomes.
 pub fn measure(world: &World, absent: Vec<String>, listed: bool) -> Measured {
     let n = world.samples;
     let total = n * n;
@@ -168,8 +148,6 @@ pub fn measure(world: &World, absent: Vec<String>, listed: bool) -> Measured {
     let coarse = step > 16.0;
     let biomes = world.biomes.len();
     let mut cells = vec![0.0f64; biomes];
-    // Sum of (zone area)^2 per biome: divided by the biome's area, the size of the zone a random point of it
-    // sits in. Small scattered patches weigh little, as they should.
     let mut weighted = vec![0.0f64; biomes];
     zones(&world.biome_at, n, |b, size| {
         cells[b as usize] += size as f64;
@@ -193,7 +171,6 @@ pub fn measure(world: &World, absent: Vec<String>, listed: bool) -> Measured {
         }
     }
     let flat = world.flat_at.iter().filter(|&&f| f == 1).count();
-    // A river runs through a plain without ending it, so river water joins the zones on its two banks.
     let river: Vec<bool> = world.biomes.iter().map(|b| b.id.contains("river")).collect();
     let mut plain = world.flat_at.clone();
     for i in 0..total {
@@ -267,7 +244,6 @@ pub fn measure(world: &World, absent: Vec<String>, listed: bool) -> Measured {
         let band_widths = band_cells.iter().zip(&band_weighted).map(|(&c, &w)| if c != 0.0 { (w / c).sqrt() * step } else { 0.0 }).collect();
         lists[view.index()] = Some(List { ids, names, colours, cells: band_cells, widths: band_widths, counted: false, total: total_f });
     }
-    // Structures are counted, not measured in area: a row gives how many there are, and about how far apart.
     if let Some(s) = &world.structures {
         let area = (n as f64 * step) * (n as f64 * step);
         let cells: Vec<f64> = s.count.iter().map(|&c| c as f64).collect();
@@ -285,25 +261,19 @@ pub fn measure(world: &World, absent: Vec<String>, listed: bool) -> Measured {
     Measured { cells, widths, absent, figures, lists }
 }
 
-/// `Math.round`: halves go up, also below zero.
 pub fn js_round(v: f64) -> f64 {
     let f = v.floor();
     if v - f >= 0.5 { f + 1.0 } else { f }
 }
 
-/// `percent` (653).
 pub fn percent(v: f64) -> String {
     format!("{}%", text::num_digits(v, 1))
 }
 
-/// `blocks` (655): a width read on a 16-block grid is not known to the block, so it is rounded to 50.
 pub fn blocks(v: f64) -> String {
     format!("{} blocks", text::num(js_round(v / 50.0) * 50.0))
 }
 
-/// `Number.prototype.toFixed(1)`. The one place a double is not simply rounded to nearest is an exact tie, which
-/// only a multiple of a quarter can be (82.25, 0.75): the spec takes the larger multiple of a tenth, so away from
-/// zero. Anything else is nearest, which Rust's exact formatting also gives.
 pub fn to_fixed1(v: f64) -> String {
     if v == 0.0 {
         return "0.0".to_string();
@@ -319,7 +289,6 @@ pub fn to_fixed1(v: f64) -> String {
     if v < 0.0 { format!("-{out}") } else { out }
 }
 
-/// What a cell of the figures grid is (the `className` the page gives its span).
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum CellKind {
     Blank,
@@ -348,11 +317,9 @@ pub struct Cell {
     pub kind: CellKind,
 }
 
-/// The figures in the order the page lists them (`text.figureNames`, 604-612) and the three of the goal (616).
 pub const KEYS: [&str; 7] = ["flat", "expanse", "typical", "ocean", "high", "top", "count"];
 const GOAL: [&str; 3] = ["flat", "expanse", "typical"];
 
-/// How a figure is shown (`format`, 1500).
 pub fn format_value(f: &Figures, key: &str, v: f64) -> String {
     match key {
         "ocean" | "flat" | "high" => percent(v),
@@ -365,7 +332,6 @@ pub fn format_value(f: &Figures, key: &str, v: f64) -> String {
     }
 }
 
-/// What moved since the run before, counted on the values as they are shown (1502-1511): [rounding step, decimals].
 fn change(key: &str, f: f64, b: f64) -> String {
     let (step, digits) = match key {
         "ocean" | "flat" | "high" => (0.1, 1),
@@ -376,21 +342,16 @@ fn change(key: &str, f: f64, b: f64) -> String {
     if steps == 0.0 {
         return text::SAME.to_string();
     }
-    // A width is rounded to 50 blocks: one step of it is not a change worth a number.
     if step == 50.0 && steps.abs() == 1.0 {
         return text::CLOSE.to_string();
     }
-    // Two shares differ by points, not by percent.
     format!("{}{}{}", if steps > 0.0 { "+" } else { "\u{2212}" }, text::num_digits(steps.abs() * step, digits), if step == 0.1 { text::POINTS } else { "" })
 }
 
-/// The cells `showFigures` appends to `#figures`, in order. `before` is the run before; it counts only over the
-/// same area at the same detail.
 pub fn figure_cells(f: &Figures, before: Option<&Figures>) -> Vec<Cell> {
     let b = before.filter(|b| b.span == f.span && b.step == f.step);
     let cell = |text: &str, kind| Cell { text: text.to_string(), kind };
     let mut rows = Vec::new();
-    // The second column needs a name only once there is something in it.
     if b.is_some() {
         rows.push(cell("", CellKind::Blank));
         rows.push(cell("", CellKind::Blank));
@@ -398,18 +359,15 @@ pub fn figure_cells(f: &Figures, before: Option<&Figures>) -> Vec<Cell> {
     }
     for (i, key) in KEYS.iter().enumerate() {
         let goal = GOAL.contains(key);
-        // The figures that answer the goal come first and larger; a line sets the others apart.
         if *key == "ocean" {
             rows.push(cell("", CellKind::Rule));
         }
         let label = cell(text::FIGURE_NAMES[i], CellKind::Name);
-        // The count of biomes is read against all there are: a change beside it was taken for the missing ones.
         let moved = match (b.and_then(|b| b.get(key)), f.get(key)) {
             (Some(bv), Some(fv)) if !(*key == "count" && f.total.is_some_and(|t| t > 0)) => change(key, fv, bv),
             _ => String::new(),
         };
         let moved = cell(&moved, CellKind::Before { goal });
-        // A figure the map's detail cannot give stays in its place, greyed.
         let value = match f.get(key) {
             Some(v) => cell(&format_value(f, key, v), CellKind::Value { goal, muted: false }),
             None => cell("\u{2014}", CellKind::Value { goal, muted: true }),
@@ -427,14 +385,10 @@ mod tests {
 
     #[test]
     fn zones_find_touching_points_of_one_value() {
-        // 1 1 2
-        // 1 2 2
-        // 3 3 2
         let grid = [1u8, 1, 2, 1, 2, 2, 3, 3, 2];
         let mut got = Vec::new();
         zones(&grid, 3, |v, size| got.push((v, size)));
         assert_eq!(got, vec![(1, 3), (2, 4), (3, 2)]);
-        // Points that meet at a corner do not touch: four zones of one point.
         let mut got = Vec::new();
         zones(&[1u8, 0, 0, 1], 2, |v, size| got.push((v, size)));
         assert_eq!(got, vec![(1, 1), (0, 1), (0, 1), (1, 1)]);
@@ -464,7 +418,6 @@ mod tests {
     fn the_cells_of_the_figures() {
         let f = figures();
         let plain = figure_cells(&f, None);
-        // 7 names, 7 values, 7 changes and the rule.
         assert_eq!(plain.len(), 22);
         assert_eq!(plain[0], Cell { text: "Flat land".into(), kind: CellKind::Name });
         assert_eq!(plain[1].text, "38.2%");
@@ -490,7 +443,6 @@ mod tests {
         assert_eq!(change_of("Highest peak"), "+3");
         assert_eq!(change_of("High land"), "=");
         assert_eq!(change_of("Biomes present"), "", "the count shows no change beside a total");
-        // Another area: nothing to compare with.
         assert_eq!(figure_cells(&f, Some(&Figures { span: 8192.0, ..before })).len(), 22);
     }
 
@@ -513,7 +465,6 @@ mod tests {
         let back = Figures::from_json(&Json::parse(&text).unwrap()).unwrap();
         assert_eq!((back.flat, back.total, back.count, back.step), (None, Some(146), 25, 16.0));
         assert!(back.typical.is_nan());
-        // A file from before the step was kept reads 16.
         let old = Figures::from_json(&Json::parse("{\"ocean\":1,\"span\":4096}").unwrap()).unwrap();
         assert_eq!(old.step, 16.0);
     }

@@ -1,6 +1,3 @@
-//! The section view in the stage, drawn offscreen through the whole application: its layout, its pixels, and what
-//! the wheel, a drag, a press on the strip, "Another cut", the ore rows and the pointer do. The pictures go to the
-//! target's tmp folder; the ones worth keeping are copied to docs/shots. Skipped (with a line) without the data.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -48,7 +45,6 @@ fn centre(r: Rect) -> Vec2 {
     Vec2::new(r.x + r.w / 2.0, r.y + r.h / 2.0)
 }
 
-/// The application and its offscreen renderer, driven by events and frames as the window would.
 struct Rig {
     app: PreviewApp,
     r: Renderer,
@@ -91,7 +87,6 @@ impl Rig {
         self.app.event(Event::PointerMoved { pos });
     }
 
-    /// A click as the tests of the map make it: the pointer arrives, goes down, a frame, goes up, a frame.
     fn click(&mut self, pos: Vec2) {
         self.moved(pos);
         self.app.event(Event::PointerDown { pos, button: Button::Left, clicks: 1 });
@@ -100,7 +95,6 @@ impl Rig {
         self.frame();
     }
 
-    /// A press that travels by `d` before it is released.
     fn drag(&mut self, from: Vec2, d: Vec2) {
         self.moved(from);
         self.app.event(Event::PointerDown { pos: from, button: Button::Left, clicks: 1 });
@@ -122,7 +116,6 @@ impl Rig {
         self.app.state().cut_look
     }
 
-    /// The cut view's border box as the look arithmetic takes it.
     fn cut_box(&self) -> (f64, f64) {
         self.app.ids().cut_box
     }
@@ -141,7 +134,6 @@ fn texel(rgba: &[u8], w: usize, h: usize, x: i64, y: i64, ground: [u8; 3]) -> [u
     if rgba[i + 3] == 0 { ground } else { [rgba[i], rgba[i + 1], rgba[i + 2]] }
 }
 
-/// A fixed pseudo-random walk, so the samples are the same at every run.
 fn samples(n: usize, x0: usize, x1: usize, y0: usize, y1: usize) -> Vec<(usize, usize)> {
     let mut s = 0x2545_f491u32;
     let mut next = move |m: usize| {
@@ -168,7 +160,6 @@ fn c1_layout_of_the_section_at_1400() {
     assert_eq!(rig.rect(ids.under).y, 864.0);
     assert_eq!(ids.tabs.len(), 9, "the section keeps its 2D and 3D tabs, disabled");
     let section = world.section.as_ref().unwrap();
-    // Section is pressed: its tab is filled in the colour of the text.
     let t = rig.rect(ids.tabs[6]);
     assert_eq!(rig.px(&rgba, t.x as usize + 3, t.y as usize + 3), DARK_TEXT);
     assert_ne!(ids.next_cut, Id::ROOT);
@@ -196,7 +187,6 @@ fn c2_the_pixels_are_the_pictures() {
     let (bw, bh) = rig.cut_box();
     let look = rig.look();
 
-    // The cut view: each pixel is the texel under it or one of its 3 x 3 neighbours; the sky is the page's ground.
     let cv = rig.rect(ids.cut_view);
     let sight = cut::sight(look, bw, bh, section.length, shown.ground.rows).unwrap();
     let sheet = cut::sheet(section, section.cuts[0].cells.as_ref().unwrap(), &shown.ground, &shown.play.layer, sight, look.k, &BTreeSet::new());
@@ -221,7 +211,6 @@ fn c2_the_pixels_are_the_pictures() {
     }
     println!("C2: 300 cut pixels each a texel or its neighbour ({sky} of them sky, the page's ground)");
 
-    // The strip, away from the frame: a texel of the small picture or a neighbour.
     let nav = rig.rect(ids.nav);
     let (nav_rgba, range) = cut::nav_image(section, &shown.ground, 648);
     let frame = cut::nav_frame(look, bw, bh, section.length, &shown.ground, section, range, bw);
@@ -241,14 +230,12 @@ fn c2_the_pixels_are_the_pictures() {
     assert!(checked >= 150, "only {checked} strip pixels were checked");
     println!("C2: {checked} strip pixels each a texel or its neighbour");
 
-    // The frame: its left and right edges are one pixel of --text on its rows (a fractional edge may take two).
     let mid = (nav.y + fr.y + fr.h / 2.0) as usize;
     let near = |x: f32| (x.floor() as usize - 1..=x.ceil() as usize + 1).filter(|&c| rig.px(&rgba, nav.x as usize + c, mid) == DARK_TEXT).count();
     let (left_hits, right_hits) = (near(fr.x), near(fr.x + fr.w - 1.0));
     assert!(left_hits >= 1 && right_hits >= 1, "the frame's edges: {left_hits} and {right_hits} text-coloured pixels on row {mid}, frame {fr:?}");
     println!("C2: frame {fr:?}: {left_hits} and {right_hits} --text pixels at its edges");
 
-    // The hairlines: under the strip, and the cut view's last row.
     for x in (375..1023).step_by(7) {
         assert_eq!(rig.px(&rgba, x, (BAR_H + CONTENT_TOP) as usize + 55), LINE, "the strip's hairline at x {x}");
         assert_eq!(rig.px(&rgba, x, (cv.y + cv.h) as usize - 1), LINE, "the cut view's hairline at x {x}");
@@ -269,13 +256,11 @@ fn c3_the_wheel_comes_closer_and_goes_away() {
     let want = cut::wheel(start, ((c.x - cv.x) as f64, (c.y - cv.y) as f64), 1.0, bw, bh, &ground, section.length);
     assert_eq!(rig.look(), want, "one notch in at the centre");
     assert!(rig.look().k > start.k);
-    // Far out the scale stops at the least one.
     rig.wheel(c, -30.0);
     let least = cut::scales(bw, bh, &ground, section.length).1;
     assert_eq!(rig.look().k, least);
     println!("C3: k {} -> {} -> {least}", start.k, want.k);
 
-    // The picture of a closer look: four notches in, then the cut carried 150 px.
     let mut rig = Rig::new(&world, false, state(), W, H);
     for _ in 0..4 {
         rig.wheel(c, 1.0);
@@ -300,10 +285,8 @@ fn c4_a_drag_carries_the_cut() {
     let after = rig.look();
     assert_eq!(after, cut::dragged(start, -100.0, 0.0, bw, bh, &ground, section.length));
     assert_eq!(after.x, start.x - 100.0, "not clamped here");
-    // The cut is as tall as its window: it sits on the bottom line whatever the drag says.
     assert_eq!(after.y, cut::settled(CutLook { y: 55.0, ..after }, bw, bh, &ground, section.length).y);
     assert!(rig.app.state().cut_carry.is_none(), "the release ends the carry");
-    // A drag the other way, far, is stopped by the cut's start.
     rig.drag(c, Vec2::new(600.0, 0.0));
     rig.drag(c, Vec2::new(600.0, 0.0));
     assert!(rig.look().x <= 0.0);
@@ -327,18 +310,15 @@ fn c5_a_click_on_the_strip_brings_the_window_there() {
     let want = cut::settled(cut::nav_go(start, before.rect().w as f64 / 2.0, 100.0, bw, section.length), bw, bh, &ground, section.length);
     assert_eq!(rig.look(), want);
     let after = cut::nav_frame(rig.look(), bw, bh, section.length, &ground, section, range, bw);
-    // The grip is half the frame, so the frame's middle is under the pointer.
     let middle = after.left + after.width.max(5.0) / 2.0;
     assert!((middle - 100.0).abs() < 1.0, "the frame's middle is at {middle}, the click at 100");
     assert!(rig.app.state().nav_carry.is_none());
-    // The picture shows it: text-coloured pixels of the frame around the new place on a row of it.
     let rgba = rig.rgba();
     let fr = after.rect();
     let mid = (nav.y + fr.y + fr.h / 2.0) as usize;
     let hits = (nav.x as usize + fr.x as usize - 1..=nav.x as usize + (fr.x + fr.w) as usize + 1).filter(|&x| rig.px(&rgba, x, mid) == DARK_TEXT).count();
     assert!(hits >= 2, "the frame's edges are drawn at the new place ({hits} pixels)");
 
-    // A press on the frame carries it: the same grip, moved 50 px.
     let fr = cut::nav_frame(rig.look(), bw, bh, section.length, &ground, section, range, bw).rect();
     let on = Vec2::new(nav.x + fr.x + fr.w / 2.0, nav.y + 28.0);
     let looked = rig.look();
@@ -371,7 +351,6 @@ fn c6_another_cut() {
     assert_eq!(rig.look(), first);
     assert!(rig.app.ids().probe_text.starts_with("Cut 1 of 4"));
 
-    // After two clicks, the 2D map's ticks follow the cut: z -192.
     rig.click(button);
     rig.click(button);
     assert_eq!(rig.app.state().cut_at, 2);
@@ -382,7 +361,6 @@ fn c6_another_cut() {
     let at = tick_at(&world, look, 2).expect("the cut is on the map");
     assert_ne!(Some(at), tick_at(&world, look, 0), "cut 3's tick is not cut 1's");
     assert_eq!(rig.app.ids().probe_text, text::area_probe("4,096", "512", true));
-    // z -192 over 4096 from -2048: (-192 + 2048) / 4096 of the square's side.
     let side = rig.rect(rig.app.ids().frame).w;
     assert!((at - (1856.0 / 4096.0) as f32).abs() < 1e-6);
     let row = (at * side - 0.5).round() as i32;
@@ -415,7 +393,6 @@ fn c7_picking_an_ore() {
     assert_ne!(swatch(&rig, &rgba, 1), ORE_COLOURS[1], "copper fades while choosing");
     assert_ne!(swatch(&rig, &rgba, 0), ORE_COLOURS[0]);
 
-    // The cut draws iron only.
     let shown = rig.app.shown().unwrap();
     let (bw, bh) = rig.cut_box();
     let look = rig.look();
@@ -434,7 +411,6 @@ fn c7_picking_an_ore() {
             assert_eq!(*n, 0, "{} is not drawn while iron is chosen", ORE_KINDS[k]);
         }
     }
-    // The picture agrees: no other ore colour in the cut view's pixels either.
     let cv = rig.rect(rig.app.ids().cut_view);
     let mut stray = 0;
     for y in cv.y as usize..(cv.y + cv.h) as usize - 1 {
@@ -448,13 +424,11 @@ fn c7_picking_an_ore() {
     assert_eq!(stray, 0, "{stray} pixels of another ore");
     println!("C7: iron chosen: {} iron texels, none of the other ores", found[2]);
 
-    // A second click lets it go.
     rig.click(centre(rig.rect(ids.ores[2])));
     assert!(rig.app.state().chosen_ores.is_empty());
     let rgba = rig.rgba();
     assert_eq!(swatch(&rig, &rgba, 1), ORE_COLOURS[1]);
 
-    // The picture to keep: cut 3 with iron chosen.
     let mut rig = Rig::new(&world, false, state(), W, H);
     let button = centre(rig.rect(rig.app.ids().next_cut));
     rig.click(button);
@@ -488,7 +462,6 @@ fn c8_the_probe_follows_the_pointer() {
     assert!(got.contains("above the ground") && got.contains("Air"), "{got}");
     println!("C8: sky: {got}");
 
-    // A press on the ore of the layer names it.
     let shown = rig.app.shown().unwrap();
     let section = world.section.as_ref().unwrap();
     let (bw, bh) = rig.cut_box();
@@ -504,11 +477,9 @@ fn c8_the_probe_follows_the_pointer() {
     let name = text::ORES[rig.app.shown().unwrap().play.layer[(rig.app.shown().unwrap().ground.crop + ore.0) * l + ore.1] as usize - 1];
     assert!(rig.app.ids().probe_text.contains(name), "{} should name {name}", rig.app.ids().probe_text);
 
-    // Outside the cut: the rest text.
     rig.moved(Vec2::new(100.0, 900.0));
     rig.frame();
     assert_eq!(rig.app.ids().probe_text, "Cut 1 of 4, west to east at z -1,504, x -2,048 to 2,048. True scale. Wheel: closer.");
-    // On the strip too.
     let nav = rig.rect(rig.app.ids().nav);
     rig.moved(centre(nav));
     rig.frame();
@@ -542,7 +513,6 @@ fn c10_light_and_narrow() {
     let mut rig = Rig::new(&world, true, state(), W, H);
     let rgba = rig.write("section_1400_light.png");
     let cv = rig.rect(rig.app.ids().cut_view);
-    // The top left corner of the cut view is sky: the page's ground.
     assert_eq!(rig.px(&rgba, cv.x as usize + 3, cv.y as usize + 3), LIGHT_GROUND);
     let text = rgb(Theme::light().text);
     assert_eq!(text, [0x17, 0x17, 0x17]);
@@ -556,7 +526,6 @@ fn c10_light_and_narrow() {
     let hits = (nav.x as usize + fr.x as usize - 1..=nav.x as usize + (fr.x + fr.w) as usize + 1).filter(|&x| rig.px(&rgba, x, mid) == text).count();
     assert!(hits >= 2, "the frame is #171717 in the light theme ({hits})");
 
-    // 1000 px: the middle column is 248 wide (the panels at their natural width), so the note wraps on three lines and the cut view starts 36 px lower.
     let mut narrow = Rig::new(&world, false, state(), 1000, 800);
     narrow.write("section_1000.png");
     let ids = narrow.app.ids().clone();
@@ -584,7 +553,6 @@ fn c11_a_small_window_draws_ores_two_blocks_wide() {
     assert_eq!(rig.look().k, least);
     assert!(least < 0.75);
     assert_eq!(rig.app.cut_reach(), Some(true), "the sheet is made with the wide ores");
-    // And closer again, the ores are single blocks.
     rig.wheel(c, 40.0);
     assert!(rig.look().k >= 0.75);
     assert_eq!(rig.app.cut_reach(), Some(false));
@@ -594,7 +562,6 @@ fn c11_a_small_window_draws_ores_two_blocks_wide() {
 #[test]
 fn cli_shot_is_byte_identical_to_the_test_shot() {
     let Some(world) = load() else { return };
-    // The command line builds its state from the world (the page's loadWorld): the form holds the run's settings.
     let mut rig = Rig::new(&world, false, PreviewState { view: preview::paint::SECTION, ..PreviewState::for_world(Some(&world)) }, W, H);
     let mine = mere_png::encode(W, H, &rig.rgba());
     let out = tmp("cli_section.png");

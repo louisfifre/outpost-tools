@@ -1,5 +1,3 @@
-//! The map in the stage, drawn offscreen through the whole application and checked pixel by pixel against
-//! `paint()`. The pictures go to the target's tmp folder; the ones worth keeping are copied to docs/shots.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -35,7 +33,6 @@ impl Shot {
         let i = (y as usize * W as usize + x as usize) * 4;
         [self.rgba[i], self.rgba[i + 1], self.rgba[i + 2]]
     }
-    /// The pixel at (rx, ry) of the frame.
     fn at(&self, rx: i32, ry: i32) -> [u8; 3] {
         self.px(self.frame.x as i32 + rx, self.frame.y as i32 + ry)
     }
@@ -63,7 +60,6 @@ fn state(view: usize) -> PreviewState {
     PreviewState { view, ..PreviewState::default() }
 }
 
-/// The texel (col, row) of `img` as RGB.
 fn texel(img: &[u8], n: usize, col: usize, row: usize) -> [u8; 3] {
     let i = (row * n + col) * 4;
     [img[i], img[i + 1], img[i + 2]]
@@ -87,7 +83,6 @@ fn m1_the_views_and_the_themes() {
     let mut s = state(View::Biomes.index());
     s.chosen[View::Biomes.index()] = ["minecraft:badlands", "minecraft:savanna"].iter().map(|s| s.to_string()).collect();
     let shot = take(&world, false, s, "map_biomes_chosen.png");
-    // A chosen biome keeps its colours and the rest steps back to grey: some pixel of the frame is a pure grey.
     let greys = (0..shot.side as i32).step_by(7).flat_map(|x| (0..shot.side as i32).step_by(7).map(move |y| (x, y))).filter(|&(x, y)| {
         let c = shot.at(x, y);
         c[0] == c[1] && c[1] == c[2] && c[0] > 10
@@ -128,7 +123,6 @@ fn m2_rest_look_shows_each_point_as_its_texel() {
     assert!(checked >= 200, "only {checked} pixels were checked");
     println!("rest look: {checked} pixels each equal a texel around their place");
 
-    // The ticks of the cut: 9 px left of the frame at the row of the first cut, in the muted colour.
     let at = tick_at(&world, Look::REST, 0).expect("the cut is there");
     let row = (at * side - 0.5).round() as i32;
     let t = Theme::dark();
@@ -137,15 +131,12 @@ fn m2_rest_look_shows_each_point_as_its_texel() {
         let got = shot_dark.px(shot_dark.frame.x as i32 + x, shot_dark.frame.y as i32 + row);
         assert!(near(got, muted, 1), "{which} tick: {got:?}, want {muted:?}");
     }
-    // And only there: a row away is the ground.
     assert!(!near(shot_dark.px(shot_dark.frame.x as i32 - 6, shot_dark.frame.y as i32 + row + 3), muted, 1));
 
-    // The grid: the first vertical line is 1/8 across, and the texel under it is not what shows there.
     let (gx, gy) = ((side / 8.0).round() as i32, (side * 0.3) as i32);
     let u = ((gx as f32 + 0.5) / side * n as f32) as usize;
     let v = ((gy as f32 + 0.5) / side * n as f32) as usize;
     assert_ne!(shot_dark.at(gx, gy), texel(&img, n, u, v), "a grid line lies over the map");
-    // The cross: its white centre pixel.
     let c = (side / 2.0 - 7.5).round() as i32 + 7;
     assert_eq!(shot_dark.at(c, c + 4), [255, 255, 255], "the cross is white");
 }
@@ -160,7 +151,6 @@ fn m3_zoomed_in_every_texel_is_a_hard_block() {
     let (n, side) = (world.samples, shot.side);
     let b = side * 8.0 / n as f32;
     let at_texel = |u: i32, v: i32| texel(&img, n, u as usize, v as usize);
-    // The screen pixel (rx, ry) lies in texel floor(u) of the picture, u in texels.
     let place = |r: i32, origin: f32| (r as f32 + 0.5 - origin * side) / b;
 
     let mut interior = 0;
@@ -168,7 +158,6 @@ fn m3_zoomed_in_every_texel_is_a_hard_block() {
         for rx in 1..side as i32 - 1 {
             let (u, v) = (place(rx, shot.look.x), place(ry, shot.look.y));
             let (fu, fv) = (u.fract() * b, v.fract() * b);
-            // At least 1 px inside its block, whatever the side of the edge.
             if fu < 1.0 || b - fu < 1.0 || fv < 1.0 || b - fv < 1.0 {
                 continue;
             }
@@ -179,7 +168,6 @@ fn m3_zoomed_in_every_texel_is_a_hard_block() {
     }
     assert!(interior > 100_000, "{interior} interior pixels");
 
-    // Sharp edges: the two pixels nearest a boundary between two different texels are those texels, no blend.
     let mut sharp = 0;
     for tv in 0..n as i32 {
         let y = shot.look.y * side + (tv as f32 + 0.5) * b;
@@ -215,7 +203,6 @@ fn m4_a_structure_mark_is_a_disc_of_its_colour() {
     assert!(!drawn.is_empty(), "there are surface structures");
     let near_line = |v: f64| (0..=8).any(|j| (v - (j as f64 * side / 8.0).round()).abs() <= 2.0);
     let c = side / 2.0;
-    // The first surface point with nothing else drawn near it, off the grid and the cross.
     let first = drawn
         .iter()
         .find(|&&(_, x, z)| {
@@ -231,7 +218,6 @@ fn m4_a_structure_mark_is_a_disc_of_its_colour() {
     let got = shot.at(sx as i32, sy as i32);
     let want = s.colours[first.0];
     assert!(near(got, want, 2), "the mark of {} at ({sx:.1},{sy:.1}) is {got:?}, want {want:?}", s.ids[first.0]);
-    // The land under it is grey: a pixel well away from any mark is a stepped-back grey.
     let corner = shot.at(2, 2);
     assert!(corner[0] == corner[1] && corner[1] == corner[2] || (corner[0] as i32 - corner[2] as i32).abs() < 12, "land is grey: {corner:?}");
     println!("structure mark of {} is {got:?}", s.ids[first.0]);

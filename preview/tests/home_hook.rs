@@ -1,4 +1,3 @@
-//! The hook a host fills to give Home: what the app calls, and when.
 
 use std::any::Any;
 
@@ -28,7 +27,6 @@ impl Home for Counting {
     }
     fn act(&mut self) -> bool {
         self.acts += 1;
-        // The first build asks to be built again, once.
         self.acts == 1
     }
     fn poll(&mut self, _: f64, on_screen: bool) -> bool {
@@ -109,7 +107,6 @@ fn the_account_reaches_the_bar_and_the_wake_is_merged() {
     assert_eq!(app.state().account.as_deref(), Some("Zed"));
     assert!(app.list().cmds.iter().any(|c| matches!(c, Cmd::Text { text, .. } if text == "Zed")));
     assert_eq!(app.wake_in(), Some(0.05));
-    // tick() polls off screen.
     let before = counts(&app).off_screen_polls;
     app.tick();
     assert_eq!(counts(&app).off_screen_polls, before + 1);

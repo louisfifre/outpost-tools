@@ -1,6 +1,3 @@
-//! paint() against the page's own code. `tools/page_paint.mjs` cuts the colours, the measuring and paint() out of
-//! preview.html and runs them with Node on the out folder; our paint() must give the same bytes, exactly, for
-//! the 12 cases. Skipped (with a line saying why) when Node, the page or the data is missing.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -17,7 +14,6 @@ fn data_dir() -> PathBuf {
 fn page() -> PathBuf {
     match std::env::var_os("WORLD_PREVIEW_HTML") {
         Some(page) => PathBuf::from(page),
-        // The world-preview repository beside this one, unless WORLD_PREVIEW_DIR names it.
         None => std::env::var_os("WORLD_PREVIEW_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../world-preview")))
@@ -58,7 +54,6 @@ fn p1_paint_is_byte_identical_to_the_pages() {
     let world = World::load(&data).expect("the data loads");
     let meta = Json::parse(&std::fs::read_to_string(dest.join("meta.json")).unwrap()).unwrap();
 
-    // The same numbers first: colours, structures, flat land.
     let theirs: Vec<[u8; 3]> = meta.get("biomeColours").unwrap().array().unwrap().iter().map(|c| numbers(c).iter().map(|v| *v as u8).collect::<Vec<_>>().try_into().unwrap()).collect();
     assert_eq!(world.colours, theirs, "biome colours");
     let s = world.structures.as_ref().expect("structures.json is there");
@@ -85,7 +80,6 @@ fn p1_paint_is_byte_identical_to_the_pages() {
             "height_chosen_light" => (View::Height, false, set(&["3", "4"])),
             other => {
                 let (key, scheme) = other.rsplit_once('_').unwrap();
-                // The page still draws Flat and Cliffs, which the preview no longer has.
                 let Some(view) = View::from_key(key) else {
                     assert!(["flat", "cliffs"].contains(&key), "view {key}");
                     continue;

@@ -1,7 +1,3 @@
-//! The 3D view in the stage, drawn offscreen through the whole application. The scene is a mesh drawn with the
-//! D3D viewport set to the stage's square, so the proofs are about pixels: nothing outside the square differs
-//! from the interface list drawn alone, and inside it the land is there. The pictures go to the target's tmp
-//! folder; the ones worth keeping are copied to docs/shots.
 
 use std::path::{Path, PathBuf};
 
@@ -43,8 +39,6 @@ fn px(rgba: &[u8], x: usize, y: usize) -> [u8; 3] {
     [rgba[i], rgba[i + 1], rgba[i + 2]]
 }
 
-/// A: the frame as the window shows it. B: the interface list of that frame drawn alone on the ground.
-/// Where the two agree, the scene covered nothing.
 fn take(world: &World, light: bool, state: PreviewState, name: &str) -> (Vec<u8>, Vec<u8>, PreviewApp, Rect, Renderer) {
     let theme = if light { Theme::light() } else { Theme::dark() };
     let mut r = Renderer::offscreen(W, H, 1.0).expect("offscreen renderer");
@@ -71,7 +65,6 @@ fn inside(rect: Rect, x: usize, y: usize) -> bool {
     (x as f32) >= rect.x && (x as f32) < rect.x + rect.w && (y as f32) >= rect.y && (y as f32) < rect.y + rect.h
 }
 
-/// How many pixels outside `rect` differ between the two pictures.
 fn leaks(a: &[u8], b: &[u8], rect: Rect) -> usize {
     let mut n = 0;
     for y in 0..H as usize {
@@ -106,8 +99,6 @@ fn tab_pixel(a: &[u8], app: &PreviewApp, index: usize) -> [u8; 3] {
 fn s1_stage_3d_relief_is_drawn_inside_the_frame_only() {
     let Some(world) = load() else { return };
     let (a, b, app, rect, _r) = take(&world, false, state_3d(View::Height.index()), "relief3d_1400.png");
-    // The square is what the panels leave at their natural widths: the gap, the settings panel and the gap from the
-    // left, under the bar and its gap. At 1400 the middle column's width, not its height, sets the side.
     let [left, right] = panels::natural();
     let side = W as f32 - 4.0 * panels::GAP - left - right;
     assert_eq!(rect, Rect::new(panels::GAP + left + panels::GAP, BAR_H + CONTENT_TOP, side, side));
@@ -127,7 +118,6 @@ fn s1_stage_3d_relief_is_drawn_inside_the_frame_only() {
 #[test]
 fn s2_zoomed_terrain_is_cut_at_the_frame_edges() {
     let Some(world) = load() else { return };
-    // The notches asked for: the wheel stops at the zoom range's near end, so any larger number gives the same.
     const NOTCHES: f32 = 30.0;
     let mut orbit = scene::orbit(&world, None);
     orbit.zoom(NOTCHES);
@@ -164,7 +154,6 @@ fn s3_light_theme_ground_and_drape() {
     assert!(share_not(&a, rect, LIGHT_GROUND) >= 0.30);
 }
 
-/// A click as the tests of the map make it: the pointer arrives, goes down, a frame, goes up, a frame.
 fn click(app: &mut PreviewApp, r: &mut Renderer, tab: usize) {
     let t = app.ui().rect(app.ids().tabs[tab]).expect("the tab was built");
     let p = Vec2::new(t.x + t.w / 2.0, t.y + t.h / 2.0);

@@ -1,6 +1,3 @@
-//! The right column through the application and the offscreen renderer, with the real preview: the figures with their
-//! change, the list that follows the view and mirrors the choice, the filter, the structures' parts, the history and
-//! the theme that follows the system. Everything is written under target\tmp. A test says "skipped" without the data.
 
 mod common;
 
@@ -21,7 +18,6 @@ use preview::run::Runs;
 use preview::world::World;
 use preview::{PreviewApp, PreviewState, text};
 
-/// The application at any size and in either theme, as `Rig` is at 1400 in the dark.
 struct Mini {
     app: PreviewApp,
     r: Renderer,
@@ -67,12 +63,10 @@ fn state_for(world: &World, view: usize) -> PreviewState {
     PreviewState { view, ..PreviewState::for_world(Some(world)) }
 }
 
-/// The texts the last frame drew, in order.
 fn drawn(rig: &Rig) -> Vec<(String, f32, Weight)> {
     rig.app.list().cmds.iter().filter_map(|c| if let Cmd::Text { text, size, weight, .. } = c { Some((text.clone(), *size, *weight)) } else { None }).collect()
 }
 
-/// The run before of G7 and the page's own check: it differs in every way a figure can.
 fn before_of(f: &Figures) -> Figures {
     Figures {
         ocean: f.ocean + 0.34,
@@ -89,7 +83,6 @@ fn list_of(world: &World, view: View) -> &preview::figures::List {
     world.measured.lists[view.index()].as_ref().expect("the list")
 }
 
-/// The ids of a list that have something in them, in the order the page shows them (by size for biomes).
 fn shown_ids(world: &World, view: View) -> Vec<String> {
     let l = list_of(world, view);
     let mut order: Vec<usize> = (0..l.ids.len()).filter(|&i| l.cells[i] > 0.0).collect();
@@ -110,7 +103,6 @@ fn g1_the_relief_column_has_the_real_figures_and_bands() {
     let want: Vec<String> = figure_cells(&f, None).iter().map(|c| c.text.clone()).collect();
     assert_eq!(ids.figures_text, want);
     println!("G1 figures: {:?}", ids.figures_text.iter().filter(|t| !t.is_empty()).collect::<Vec<_>>());
-    // The three of the goal are semibold at 14 px.
     let texts = drawn(&rig);
     for i in [1, 4, 7] {
         let t = &ids.figures_text[i];
@@ -118,7 +110,6 @@ fn g1_the_relief_column_has_the_real_figures_and_bands() {
     }
     assert_eq!(ids.goal_values.len(), 3);
     assert_eq!(ids.list_title, "HEIGHTS");
-    // The rule before Sea.
     let sea = rig.rect(ids.goal_values[2]);
     let line = (sea.y as i32 + 20..sea.y as i32 + 60).any(|y| rig.px(&rgba, sea.x + 5.0, y as f32) == rgb(rig.theme.line));
     assert!(line, "no --line rule under the goal figures");
@@ -150,7 +141,6 @@ fn g2_biomes_by_share_then_the_absent_ones_and_the_choice() {
     println!("G2: {} biomes, then {:?} with {} absent rows", ids.list_rows.len(), ids.list_part_words[0], ids.absent_rows.len());
     assert_eq!(ids.pick_text, text::PICK_HINT);
 
-    // A click on the first row chooses it.
     let first = ids.list_keys[0].clone();
     let at = l.ids.iter().position(|x| *x == first).unwrap();
     rig.click_on(ids.list_rows[0]);
@@ -173,7 +163,6 @@ fn g2_biomes_by_share_then_the_absent_ones_and_the_choice() {
     assert!(near(swatch(&rig, 0), rgb(colour_of(&ids.list_keys[0])), 1), "the chosen row is lit");
     assert!(near(swatch(&rig, 1), rgb(rig.theme.faded(colour_of(&ids.list_keys[1]), 0.5)), 2), "the others step back: {:?}", swatch(&rig, 1));
 
-    // "Show all" clears the choice.
     rig.click_on(ids.pick_none);
     rig.park();
     assert!(rig.app.state().chosen[View::Biomes.index()].is_empty());
@@ -191,7 +180,6 @@ fn g3_the_light_column() {
     let rgba = m.shot("figures_light.png");
     let ids = m.app.ids().clone();
     assert_eq!(m.px(&rgba, 2.0, 2.0), [0xfa, 0xfa, 0xf8], "the ground");
-    // The first row's name: its darkest pixel is the text colour, near #171717.
     let row = m.app.ui().rect(ids.list_rows[0]).unwrap();
     let darkest = (row.y as i32..(row.y + row.h) as i32)
         .flat_map(|y| (row.x as i32 + 20..row.x as i32 + 120).map(move |x| (x, y)))
@@ -228,7 +216,6 @@ fn g4_the_filter_keeps_what_matches_and_what_is_chosen() {
     assert_eq!(ids.list_parts.len(), usize::from(absent_match > 0), "a part with no row shown has no head");
     println!("G4: filter 'savanna' shows {:?} and {} absent rows", ids.list_keys, absent_match);
 
-    // A filter nothing matches leaves the chosen row only, and no head.
     rig.app.state_mut().filter = "zzzz".to_string();
     rig.frame();
     rig.park();
@@ -265,7 +252,6 @@ fn g5_structures_come_in_two_parts_with_round_marks() {
     rig.click_on(again);
     rig.park();
     assert!(rig.app.state().chosen[View::Structures.index()].is_empty(), "again clears");
-    // Chosen once more for the picture.
     let again = rig.app.ids().list_parts[0];
     rig.click_on(again);
     rig.park();
@@ -278,7 +264,6 @@ fn g6_a_narrower_window_does_not_shrink_the_goal_figures() {
     let Some(world) = world() else { return };
     let mut m = Mini::new(Theme::dark(), true, (1000, 940), &world, state_for(&world, View::Temperature.index()), false);
     m.shot("figures_1000.png");
-    // No breakpoint since step 19: the page's wide numbers hold at 1000 px too.
     let cols = preview::PAGE;
     assert_eq!((cols.goal, cols.fig_gap), (14.0, 14.0));
     let sizes: Vec<f32> = m.app.list().cmds.iter().filter_map(|c| if let Cmd::Text { size, weight: Weight::SemiBold, text, .. } = c { Some((text, size)) } else { None }).filter(|(t, _)| m.app.ids().figures_text.contains(t)).map(|(_, s)| *s).collect();
@@ -306,7 +291,6 @@ fn g7_the_run_before_gives_the_change_column() {
     println!("G7 changes, flat to count: {moved:?}");
 }
 
-/// The fixture history of H1: three runs of the real seed, area and detail, each with one setting moved.
 fn fixtures(world: &World) -> Vec<Entry> {
     let made = PreviewState::for_world(Some(world)).made.expect("the world says what made it");
     let f = world.measured.figures;
@@ -339,7 +323,6 @@ fn h1_h2_h3_the_history_opens_follows_the_pointer_and_dedupes() {
     let f = world.measured.figures;
     assert_eq!(history::here(&kept, &made.seed, f.span, f.step).len(), 4);
 
-    // H1: closed at first; opened, five lines and the hint.
     assert!(rig.app.ids().trends.is_empty());
     rig.click_on(rig.app.ids().history_head);
     rig.park();
@@ -350,7 +333,6 @@ fn h1_h2_h3_the_history_opens_follows_the_pointer_and_dedupes() {
         assert_eq!(rig.rect(t).h, 30.0);
     }
 
-    // H2: the pointer a third of the way across picks the second run.
     let body = rig.rect(ids.history_body);
     let at = Vec2::new(body.x + body.w / 3.0, body.y + 10.0);
     rig.app.event(Event::PointerMoved { pos: at });
@@ -361,11 +343,9 @@ fn h1_h2_h3_the_history_opens_follows_the_pointer_and_dedupes() {
     assert_eq!(rig.app.ids().history_probe, want);
     println!("H2: {want}");
     rig.shot("history_1400.png");
-    // The pointer leaves: the hint is back.
     rig.park();
     assert_eq!(rig.app.ids().history_probe, text::history_hint(4));
 
-    // H3: a second app on the same folder finds the real map last and adds nothing.
     let second = Rig::new(&world, state_for(&world, View::Height.index()), Some(runs(&root, &[])));
     assert_eq!(second.app.state().history.len(), 4);
     assert_eq!(history::load(&file).len(), 4, "the file is unchanged");
@@ -377,7 +357,6 @@ fn h4_a_finished_run_keeps_the_run_before_and_the_new_map() {
     let root = root("history_h4");
     let mut state = state_for(&world, View::Height.index());
     state.seed = "h4-seed".to_string();
-    // One setting moved before Generate, as a person would.
     state.values[0] += 0.01;
     let from = preview::world::data_dir();
     let env = [("MERE_STUB", "finish"), ("MERE_STUB_FROM", from.to_str().expect("a UTF-8 path"))];
@@ -422,11 +401,9 @@ fn t1_the_theme_follows_the_system_live() {
     light_pictures_equal(&switched, &fresh, "the switched window and a fresh light one");
     assert_eq!(a.app.painted_view(), Some(View::Height));
 
-    // And back.
     assert!(a.app.event(Event::Scheme { dark: true }));
     light_pictures_equal(&a.rgba(), &dark, "back to dark");
 
-    // A fixed theme ignores the system.
     let mut c = Mini::new(Theme::dark(), true, (1400, 940), &world, state, false);
     let before = c.rgba();
     assert!(!c.app.event(Event::Scheme { dark: false }));
@@ -459,8 +436,6 @@ fn cli_theme_light_gives_the_light_ground_and_a_list() {
         [png.rgba[i], png.rgba[i + 1], png.rgba[i + 2]]
     };
     assert_eq!(px(2, 2), [0xfa, 0xfa, 0xf8], "the light ground");
-    // The right column ends 28 px from the edge of a 1400 px window and is as wide as the plan says: a swatch of the
-    // list is 6 px in, in one of the rows below.
     let right_x = (1400.0 - 28.0 - preview::panels::plan(1400.0, [true, true], [None, None]).widths[1]) as usize;
     let swatch = (420..900).any(|y| px(right_x + 6, y) != [0xfa, 0xfa, 0xf8] && px(right_x + 6, y) != px(2, 2));
     assert!(swatch, "no list row in the right column");

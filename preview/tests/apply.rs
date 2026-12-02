@@ -1,6 +1,3 @@
-//! Apply, through the panel: the place line and its list of places, the button, the writes, the words that follow,
-//! with a fake machine and folders of the test's own under target\tmp (games, a launcher's profiles, a pack). No
-//! world is needed; with one at PREVIEW_DATA_DIR the pictures show its map, as the boards do.
 
 mod common;
 
@@ -28,8 +25,6 @@ impl Host for Machine {
     }
 }
 
-/// The system's launcher, but for its folder dialog, which answers with the folders given, one per ask, then with
-/// a cancel: no test opens the real dialog.
 struct Chooser(Mutex<VecDeque<PathBuf>>);
 
 impl Launcher for Chooser {
@@ -50,7 +45,6 @@ impl Launcher for Chooser {
 
 const SERVER: &str = r#"C:\Code\bin\java.exe -Xmx6144M -jar C:\Code\server\fabric-server-26.3-0.19.2.jar nogui"#;
 
-/// A config that holds every key of the panel, with a comment above each.
 fn config_text() -> String {
     let mut s = String::from("{\n");
     for set in SETTINGS.iter() {
@@ -65,7 +59,6 @@ fn file_of(dir: &Path) -> PathBuf {
     dir.join("config").join("tectonic.json")
 }
 
-/// A folder with a mods folder and the config: a game, or a pack.
 fn holder(dir: &Path) -> PathBuf {
     std::fs::create_dir_all(dir.join("mods")).unwrap();
     std::fs::create_dir_all(dir.join("config")).unwrap();
@@ -73,14 +66,12 @@ fn holder(dir: &Path) -> PathBuf {
     dir.to_path_buf()
 }
 
-/// A pack folder whose config holds every key of the panel: `<root>\pack`.
 fn pack(name: &str) -> PathBuf {
     let root = common::root(name);
     holder(&root.join("pack"));
     root
 }
 
-/// The official launcher's folder under `root`, its profiles declaring these game folders.
 fn launcher(root: &Path, games: &[(&str, &Path)]) -> PathBuf {
     let mc = root.join(".minecraft");
     std::fs::create_dir_all(&mc).unwrap();
@@ -93,7 +84,6 @@ fn launcher(root: &Path, games: &[(&str, &Path)]) -> PathBuf {
     mc
 }
 
-/// How a test opens the window.
 struct Open<'a> {
     pack: bool,
     sources: Option<Sources>,
@@ -101,7 +91,6 @@ struct Open<'a> {
     world: bool,
     size: (u32, u32),
     root: &'a Path,
-    /// What the folder dialog answers, in turn.
     choose: Vec<PathBuf>,
 }
 
@@ -133,7 +122,6 @@ fn open(o: Open) -> Rig {
     Rig { app, r, theme }
 }
 
-/// The old way in: the window on the root's pack (or none), no game.
 fn rig(root: &Path, with_pack: bool, procs: Vec<Proc>) -> Rig {
     open(Open { pack: with_pack, procs, ..Open::on(root) })
 }
@@ -147,7 +135,6 @@ fn key(rig: &mut Rig, k: Key) {
     rig.frame();
 }
 
-/// Opens the list above the place line, if it is closed.
 fn open_list(rig: &mut Rig) {
     if !rig.app.state().places_open {
         let id = rig.app.ids().place_line;
@@ -156,7 +143,6 @@ fn open_list(rig: &mut Rig) {
     assert!(rig.app.state().places_open, "the list opened");
 }
 
-/// Ticks (or unticks) these rows of the list, then closes it with Escape.
 fn tick(rig: &mut Rig, rows: &[usize]) {
     open_list(rig);
     for &i in rows {
@@ -167,7 +153,6 @@ fn tick(rig: &mut Rig, rows: &[usize]) {
     assert!(!rig.app.state().places_open, "Escape closed the list");
 }
 
-/// A press on an empty spot of the middle column: the focus leaves the line, as at rest.
 fn rest(rig: &mut Rig, at: Vec2) {
     rig.click(at);
     assert_eq!(rig.app.ui().focused(), None, "nothing has the focus");
@@ -181,7 +166,6 @@ fn apply_now(rig: &mut Rig) {
     rig.frame();
 }
 
-/// The form as on the boards: two values moved from the pack's.
 fn moved(rig: &mut Rig) {
     let base = rig.app.state().baseline;
     let s = rig.app.state_mut();
@@ -209,7 +193,6 @@ fn a1_without_a_place_or_a_change_the_button_does_nothing() {
     assert!(!none.app.applying());
     assert_eq!(none.app.state().apply, Notice::None);
 
-    // Another folder: the first window kept the value typed in its own (`draft.json`).
     let root = pack("apply_a1_same");
     let mut same = rig(&root, true, vec![]);
     let id = same.app.ids().apply;
@@ -242,7 +225,6 @@ fn a2_a_click_writes_the_value_keeps_the_comments_and_moves_the_baseline() {
     assert_eq!(report.places.iter().map(|w| (w.kind, w.result, w.snapshot)).collect::<Vec<_>>(), vec![(Kind::Source, Ok(1), Snapshot::Absent)]);
     let said = format!("{} {} {}", text::saved_for(text::SOURCE_SHORT), text::APPLY_SERVER, text::APPLY_LAND);
     assert_eq!(rig.app.ids().apply_text, said, "the panel says when the running server takes it");
-    // The "pack" tab now puts back what was applied.
     assert_ne!(pack_values(), rig.app.state().baseline);
     rig.shot("apply_done.png");
 }
@@ -260,7 +242,6 @@ fn a3_pictures_of_the_block() {
 
 #[test]
 fn a4_the_pack_s_values_are_the_ones_its_file_holds() {
-    // The file was edited since the copy in the code was made: the form and "Pack" follow the file.
     let root = pack("apply_a4");
     let file = root.join("pack/config/tectonic.json");
     let text = std::fs::read_to_string(&file).unwrap();
@@ -288,8 +269,6 @@ fn a5_a_value_typed_and_not_generated_is_there_at_the_next_start() {
     assert_ne!(second.app.ids().pack_marks[i], Id::ROOT, "the field says it differs from the pack");
 }
 
-/// A prod copy: the source pack (`apply_pack`, the checkout's, which a deploy keeps) and the snapshot the runs and the
-/// game's sync use (`pack`). Ticks the pack's source, applies max_y = 448 and returns the rig.
 fn prod_copy(name: &str, snapshot: &Path, source: &Path) -> Rig {
     let mut rig = open_prod(snapshot, source);
     tick(&mut rig, &[0]);
@@ -302,7 +281,6 @@ fn prod_copy(name: &str, snapshot: &Path, source: &Path) -> Rig {
     rig
 }
 
-/// The window opened on a prod copy's two packs.
 fn open_prod(snapshot: &Path, source: &Path) -> Rig {
     let theme = Theme::dark();
     let mut r = Renderer::offscreen(W, H, 1.0).expect("offscreen renderer");
@@ -317,8 +295,6 @@ fn open_prod(snapshot: &Path, source: &Path) -> Rig {
     Rig { app, r, theme }
 }
 
-/// A prod copy runs on a snapshot of the pack that each deploy replaces, and the game's sync serves it: Apply writes
-/// the source pack (which survives a deploy once committed) and the snapshot (which the game reads at its next start).
 #[test]
 fn a7_from_a_prod_copy_both_the_source_and_the_snapshot_are_written() {
     let source = pack("apply_a7_source");
@@ -345,7 +321,6 @@ fn a8_a_snapshot_that_cannot_be_written_is_said_and_the_source_is_still_written(
     assert!(rig.app.ids().apply_text.ends_with(text::APPLY_FAIL_SNAPSHOT), "the notice says which file was not written");
 }
 
-/// From a checkout there is no snapshot: one file, and no word about a deploy.
 #[test]
 fn a9_from_a_checkout_one_file_is_written_and_no_limit_is_said() {
     let root = pack("apply_a9");
@@ -359,8 +334,6 @@ fn a9_from_a_checkout_one_file_is_written_and_no_limit_is_said() {
     assert_eq!(rig.app.ids().apply_text, format!("{} {}", text::saved_for(text::SOURCE_SHORT), text::APPLY_LAND));
 }
 
-/// The checkout already holds the form's values (an Apply made before the snapshot was written too, or a deploy of an
-/// older commit) but the snapshot is behind: nothing differs from the pack, yet Apply is lit, and it repairs the snapshot.
 #[test]
 fn a10_a_snapshot_behind_the_pack_lights_apply_and_is_brought_up_to_date() {
     let source = pack("apply_a10_source");
@@ -384,8 +357,6 @@ fn a10_a_snapshot_behind_the_pack_lights_apply_and_is_brought_up_to_date() {
     assert!(!rig.app.applying(), "both files hold the values: Apply is disabled again");
 }
 
-/// A field's arithmetic leaves float noise far under the millionth the file holds: that is no change, so Apply stays
-/// off, the field is not marked and "Pack" stays pressed, as Apply itself would write nothing.
 #[test]
 fn a11_float_noise_is_not_a_change_from_the_pack() {
     let root = pack("apply_a11");
@@ -400,17 +371,12 @@ fn a11_float_noise_is_not_a_change_from_the_pack() {
     assert!(!rig.app.applying(), "Apply is disabled: the pack already holds the value");
 }
 
-// The boards of "Apply: after review", state by state. A friend's machine: games of the official launcher and of
-// Prism, no pack repository.
-
-/// One game, in the official launcher only: `<root>\.minecraft-exploration`.
 fn one_game(root: &Path) -> (Sources, PathBuf) {
     let game = holder(&root.join(".minecraft-exploration"));
     let mc = launcher(root, &[("Exploration", &game)]);
     (Sources { minecraft: Some(mc), ..Sources::default() }, game)
 }
 
-/// The same pack installed twice: in Prism and in the official launcher.
 fn two_games(root: &Path) -> (Sources, PathBuf, PathBuf) {
     let prism = holder(&root.join(r"PrismLauncher\instances\Exploration\minecraft"));
     let vanilla = holder(&root.join(".minecraft-exploration"));
@@ -423,15 +389,12 @@ fn b1_to_b3_one_game_found_is_ticked_listed_and_written() {
     let root = common::root("apply_b1");
     let (sources, game) = one_game(&root);
     let mut rig = open(Open { sources: Some(sources), world: true, ..Open::on(&root) });
-    // 1: at rest. The only place, a game: ticked.
     moved(&mut rig);
     assert_eq!(rig.app.ids().place_text, "To: Exploration");
     assert!(rig.app.state().places[0].ticked);
     assert!(std::fs::read_to_string(root.join("places.json")).unwrap().contains("minecraft-exploration"), "the tick is kept");
     rig.park();
     rig.shot("apply3_one_rest.png");
-    // 2: the list open above the split action, as wide as the whole bottom row (Generate's part and Apply's), its first
-    // row focused.
     open_list(&mut rig);
     let (generate, word, line, list) = (rig.rect(rig.app.ids().generate), rig.rect(rig.app.ids().apply), rig.rect(rig.app.ids().place_line), rig.rect(rig.app.ids().place_list));
     assert_eq!((list.x, list.w), (generate.x, line.x + line.w - generate.x), "the list is the whole row's width, not Apply's");
@@ -443,12 +406,10 @@ fn b1_to_b3_one_game_found_is_ticked_listed_and_written() {
     assert!(action.y > rig.rect(rig.app.ids().place_rows[0]).y && action.y + action.h <= list.y + list.h, "it is the list's last row");
     rig.park();
     rig.shot("apply3_one_open.png");
-    // Enter, from the list, applies.
     key(&mut rig, Key::Enter);
     assert!(rig.app.applying() || matches!(rig.app.state().apply, Notice::Done(_)), "Enter applied");
     rig.until(20, "the write to end", |r| !r.app.applying());
     key(&mut rig, Key::Escape);
-    // 3: just after. One sentence; Apply is dim until a value changes.
     let written = std::fs::read_to_string(file_of(&game)).unwrap();
     assert!(written.contains("\"vertical_scale\": 1.75,") && written.contains("\"erosion_scale\": 0.15,"));
     assert_eq!(rig.app.ids().apply_text, "Saved for Exploration. Restart the game to use it. Only land nobody has visited yet will change.");
@@ -474,7 +435,6 @@ fn b4_b5_two_games_nothing_ticked_then_one() {
     let (sources, prism, vanilla) = two_games(&root);
     let mut rig = open(Open { sources: Some(sources), world: true, ..Open::on(&root) });
     moved(&mut rig);
-    // 4: two places, nothing ticked: say what to do, Apply is dim.
     assert_eq!(rig.app.ids().place_text, text::PLACE_CHOOSE_GAME);
     assert!(rig.app.state().places.iter().all(|p| !p.ticked));
     let id = rig.app.ids().apply;
@@ -482,7 +442,6 @@ fn b4_b5_two_games_nothing_ticked_then_one() {
     assert!(!rig.app.applying(), "nothing ticked, nothing written");
     rig.park();
     rig.shot("apply3_two_first.png");
-    // 5: the second ticked, the list stays open; the line names it with its launcher.
     open_list(&mut rig);
     let id = rig.app.ids().place_rows[1];
     rig.click_on(id);
@@ -491,7 +450,6 @@ fn b4_b5_two_games_nothing_ticked_then_one() {
     assert_ne!(rig.app.ids().place_action, Id::ROOT);
     rig.park();
     rig.shot("apply3_two_open.png");
-    // A press outside closes the list and reaches nothing.
     let seed = rig.app.ids().seed;
     rig.click_on(seed);
     assert!(!rig.app.state().places_open);
@@ -499,7 +457,6 @@ fn b4_b5_two_games_nothing_ticked_then_one() {
     apply_now(&mut rig);
     assert!(std::fs::read_to_string(file_of(&vanilla)).unwrap().contains("\"vertical_scale\": 1.75,"));
     assert!(std::fs::read_to_string(file_of(&prism)).unwrap().contains("\"vertical_scale\": 1.5,"), "an unticked game is not written");
-    // The next session keeps the tick; a place gone is dropped from the set.
     drop(rig);
     let mut again = open(Open { sources: Some(two_games_again(&root)), ..Open::on(&root) });
     assert_eq!(again.app.ids().place_text, "To: Exploration (Minecraft Launcher)");
@@ -512,7 +469,6 @@ fn b4_b5_two_games_nothing_ticked_then_one() {
     assert_eq!(std::fs::read_to_string(root.join("places.json")).unwrap(), "{\"ticked\":[],\"chosen\":[]}", "dropped from the set");
 }
 
-/// The sources of `two_games` on folders already made.
 fn two_games_again(root: &Path) -> Sources {
     let prism = root.join(r"PrismLauncher\instances\Exploration\minecraft");
     Sources { prism: vec![Game { name: "Exploration".into(), dir: prism }], minecraft: Some(root.join(".minecraft")), dev_server: None }
@@ -527,7 +483,6 @@ fn b6_one_place_saved_one_refused() {
     moved(&mut rig);
     tick(&mut rig, &[0, 1]);
     assert_eq!(rig.app.ids().place_text, "To: 2 places");
-    // The game holds its file without sharing it.
     let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(file_of(&vanilla)).unwrap();
     apply_now(&mut rig);
     drop(held);
@@ -540,10 +495,8 @@ fn b6_one_place_saved_one_refused() {
     );
     rig.park();
     rig.shot("apply3_partial.png");
-    // The refused place does not hold the values: Apply stays lit, and a second try saves it.
     apply_now(&mut rig);
     assert_eq!(done_report(&rig).places.iter().map(|w| w.result).collect::<Vec<_>>(), vec![Ok(0), Ok(2)]);
-    // A place whose file went away is refused, and no file is made.
     std::fs::remove_file(file_of(&vanilla)).unwrap();
     rig.app.state_mut().values[index("ocean_offset")] = -0.5;
     rig.frame();
@@ -556,13 +509,11 @@ fn b6_one_place_saved_one_refused() {
 #[test]
 fn b7_nothing_found() {
     let root = common::root("apply_b7");
-    // A launcher whose only game has no Tectonic config: no place.
     std::fs::create_dir_all(root.join(r".minecraft-plain\mods")).unwrap();
     let mc = launcher(&root, &[("Plain", &root.join(".minecraft-plain"))]);
     let mut rig = open(Open { sources: Some(Sources { minecraft: Some(mc), ..Sources::default() }), world: true, ..Open::on(&root) });
     moved(&mut rig);
     assert!(rig.app.state().places.is_empty());
-    // At rest: the line says what to choose, the sentence how, Apply is dim.
     assert_eq!(rig.app.ids().place_text, text::PLACE_CHOOSE_FOLDER);
     assert_eq!(rig.app.ids().place_note, text::NO_GAME_FOUND);
     let id = rig.app.ids().apply;
@@ -570,7 +521,6 @@ fn b7_nothing_found() {
     assert!(!rig.app.applying());
     rest(&mut rig, Vec2::new(700.0, 820.0));
     rig.shot("apply3_none.png");
-    // The list opens all the same, on its one row: "Choose a folder…", with no rule above it.
     open_list(&mut rig);
     assert!(rig.app.ids().place_rows.is_empty());
     let (list, action) = (rig.rect(rig.app.ids().place_list), rig.rect(rig.app.ids().place_action));
@@ -578,7 +528,6 @@ fn b7_nothing_found() {
     assert_eq!(action.y - list.y, 5.0, "only the frame and the padding above the row, no rule: {action:?} in {list:?}");
     rig.park();
     rig.shot("apply3_none_open.png");
-    // Its dialog cancelled: nothing changes, and the line has the keyboard back.
     let id = rig.app.ids().place_action;
     rig.click_on(id);
     assert!(!rig.app.state().places_open, "the list closes under the dialog");
@@ -595,7 +544,6 @@ fn b8_a_chosen_folder_that_is_not_a_game_is_refused_and_a_game_is_taken() {
     let o = Open { sources: Some(Sources::default()), world: true, choose: vec![plain, survival.clone()], ..Open::on(&root) };
     let mut rig = open(o);
     moved(&mut rig);
-    // 8: a folder with no mods folder is refused in one amber sentence, in the place of the one that asked for it.
     open_list(&mut rig);
     let id = rig.app.ids().place_action;
     rig.click_on(id);
@@ -605,7 +553,6 @@ fn b8_a_chosen_folder_that_is_not_a_game_is_refused_and_a_game_is_taken() {
     assert_eq!(rig.app.ids().place_note, text::NOT_A_GAME);
     rest(&mut rig, Vec2::new(700.0, 820.0));
     rig.shot("apply3_refused.png");
-    // Then the game's folder: a row of the list, ticked, written by Apply.
     open_list(&mut rig);
     let id = rig.app.ids().place_action;
     rig.click_on(id);
@@ -616,7 +563,6 @@ fn b8_a_chosen_folder_that_is_not_a_game_is_refused_and_a_game_is_taken() {
     apply_now(&mut rig);
     assert!(std::fs::read_to_string(file_of(&survival)).unwrap().contains("\"vertical_scale\": 1.75,"));
     assert_eq!(rig.app.ids().apply_text, "Saved for Survival. Restart the game to use it. Only land nobody has visited yet will change.");
-    // The next session keeps the folder and its tick.
     drop(rig);
     let again = open(Open { sources: Some(Sources::default()), ..Open::on(&root) });
     assert_eq!(again.app.state().places.len(), 1);
@@ -636,7 +582,6 @@ fn b9_a_machine_with_the_list_open() {
         minecraft: None,
         dev_server: Some(server),
     };
-    // Exploration was ticked in an earlier session.
     let key = exploration.to_string_lossy().replace('/', "\\").to_lowercase().replace('\\', "\\\\");
     std::fs::write(root.join("places.json"), format!("{{\"ticked\":[\"{key}\"]}}")).unwrap();
     let mut rig = open(Open { pack: true, sources: Some(sources), world: true, ..Open::on(&root) });
@@ -648,7 +593,6 @@ fn b9_a_machine_with_the_list_open() {
     assert_ne!(rig.app.ids().place_action, Id::ROOT, "the list ends on \"Choose a folder\u{2026}\"");
     rig.park();
     rig.shot("apply3_maint.png");
-    // No scroll bar: every row is inside the window.
     let list = rig.rect(rig.app.ids().place_list);
     assert!(list.y >= 0.0, "the list fits above the line: {list:?}");
 }
@@ -668,13 +612,11 @@ fn b10_the_small_window_holds_the_line_and_apply() {
     let path = common::tmp().join("apply3_small.png");
     std::fs::write(&path, mere_png::encode(w, h, &rgba)).unwrap();
     println!("wrote {}", path.display());
-    // And the list opens above it inside the window.
     open_list(&mut rig);
     let list = rig.rect(rig.app.ids().place_list);
     assert!(list.y >= 0.0 && list.x + list.w <= w as f32, "{list:?}");
 }
 
-/// Space on the focused line opens the list, Escape closes it and gives the focus back to the line.
 #[test]
 fn b11_the_keyboard_opens_ticks_and_closes() {
     let root = common::root("apply_b11");

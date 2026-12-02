@@ -1,13 +1,3 @@
-//! Apply: the panel's values written into the `config/tectonic.json` of each place ticked (`places.rs`), so that
-//! the game uses them.
-//!
-//! A file may be the pack's source (the maintainer's own, comments and all), so each is edited as text: only a value
-//! that differs is replaced, in place, and the file is swapped in by a rename. A place whose file is missing is
-//! refused, never given a new one. Each place has its own outcome: one refused does not stop the others. After the
-//! writes the machine is looked at once, only to say what takes the values at its next start.
-//!
-//! What runs is asked of a `Host`, so that a test fakes the machine. The real one asks PowerShell for the command
-//! lines of the Java processes (a command line is not readable from Rust's std).
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -16,41 +6,30 @@ use mere_app::Launcher;
 use crate::places::Kind;
 use crate::settings::SETTINGS;
 
-/// A running Java process: its program's name and its command line, both as the system gives them.
 #[derive(Clone, Debug)]
 pub struct Proc {
     pub name: String,
     pub cmd: String,
 }
 
-/// The machine, as far as an apply needs it.
 pub trait Host: Send + Sync {
-    /// The Java processes now running.
     fn processes(&self) -> Result<Vec<Proc>, String>;
 }
 
-/// What is running that only reads the new values at its next start.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Running {
-    /// A Minecraft client.
     Game,
-    /// The pack's dev server, by the folder its Fabric launcher jar is in.
     Server(PathBuf),
 }
-/// Why a place was not written, short enough for the panel (the detail goes to the log).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// The place has no Tectonic config (any more): none is created.
     Missing,
-    /// Another program holds the file (the game, most likely).
     InUse,
     Read,
     Write,
-    /// A key of the panel is missing from the file, or appears twice.
     Key,
 }
 
-/// What the panel says about the last apply.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum Notice {
     #[default]
@@ -59,8 +38,6 @@ pub enum Notice {
     Done(Report),
 }
 
-/// The end of an apply: the values written, each place's outcome in the list's order, and what was running then,
-/// which reads the files at its next start.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Report {
     pub values: [f64; 43],
@@ -74,19 +51,14 @@ impl Report {
     }
 }
 
-/// What became of the second file, the snapshot a prod copy of the launcher runs from (the game's sync reads it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Snapshot {
-    /// There is none: the program runs from a checkout, one file is the whole of the write.
     #[default]
     Absent,
-    /// Written too: the game takes the values at its next start, until a deploy replaces the snapshot.
     Written,
-    /// Not written (the detail goes to the log): the game keeps the old values.
     Failed,
 }
 
-/// One place to write: its file, and for a prod copy's pack source the snapshot's after it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spot {
     pub key: String,
@@ -102,7 +74,6 @@ impl Spot {
     }
 }
 
-/// A place's outcome: how many values changed in its file, or why it was refused.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Written {
     pub key: String,
@@ -115,22 +86,17 @@ fn lower(p: &Path) -> String {
     p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()
 }
 
-/// The folder of the Fabric launcher jar in a command line (`-jar <dir>\fabric-server-<mc>-<loader>.jar`), as
-/// `dev-server.ps1` starts it, with the full path.
 fn server_dir_of(cmd: &str) -> Option<PathBuf> {
     let at = cmd.to_lowercase().find("fabric-server-")?;
     let head = &cmd[..at];
-    // The path starts after the `-jar ` (and a quote) that is the last one before the file's name.
     let start = head.to_lowercase().rfind("-jar ").map(|i| i + 5)?;
     let dir = head[start..].trim_start().trim_start_matches('"');
     let dir = dir.trim_end_matches(['\\', '/']);
     (!dir.is_empty()).then(|| PathBuf::from(dir))
 }
 
-/// What is running that matters: a game client, and the dev server (a Fabric launcher jar that is not the preview's own).
 pub fn running(procs: &[Proc], own_server: Option<&Path>) -> Vec<Running> {
     let java = |p: &&Proc| matches!(p.name.to_lowercase().as_str(), "java.exe" | "javaw.exe" | "java" | "javaw");
-    // A client: Fabric's client entry point, Minecraft's own, Prism's launch wrapper, or a game folder.
     const CLIENT: [&str; 4] = ["knotclient", "net.minecraft.client.main", "org.prismlauncher.entrypoint", "--gamedir"];
     let mut out = Vec::new();
     if procs.iter().filter(java).any(|p| {
@@ -145,7 +111,6 @@ pub fn running(procs: &[Proc], own_server: Option<&Path>) -> Vec<Running> {
     }
     out
 }
-/// Reads one value: the word after `"key":`, as a number (a switch is 1 or 0), and where it is in the line.
 struct Found {
     line: usize,
     from: usize,
@@ -187,8 +152,6 @@ fn number_of(token: &str) -> Option<f64> {
     }
 }
 
-/// A value as the file spells it: a switch as a word; a number in the file's own style (a file's `128` stays whole,
-/// its `0.0` keeps its point), cleaned of the float noise a field's arithmetic leaves.
 fn spell(old: &str, switch: bool, value: f64) -> String {
     if switch {
         return if value != 0.0 { "true" } else { "false" }.to_string();
@@ -198,8 +161,6 @@ fn spell(old: &str, switch: bool, value: f64) -> String {
     if old.contains(['.', 'e', 'E']) && !plain.contains('.') { format!("{plain}.0") } else { plain }
 }
 
-/// The config with the values that differ replaced, and how many. A key that the file lacks (or has twice) is an
-/// error: nothing is guessed.
 pub fn rewrite(config: &str, values: &[f64; 43]) -> Result<(String, usize), Refusal> {
     let lines: Vec<&str> = config.split('\n').collect();
     let mut edits: Vec<(usize, usize, usize, String)> = Vec::new();
@@ -216,7 +177,6 @@ pub fn rewrite(config: &str, values: &[f64; 43]) -> Result<(String, usize), Refu
         }
     }
     let count = edits.len();
-    // From the right, so that an edit does not move the next one on its line.
     edits.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
     let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
     for (line, from, to, text) in edits {
@@ -225,7 +185,6 @@ pub fn rewrite(config: &str, values: &[f64; 43]) -> Result<(String, usize), Refu
     Ok((out.join("\n"), count))
 }
 
-/// Writes beside the file and swaps it in, so that a game reading it never sees half of one.
 fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
     let part = file.with_extension("json.tmp");
     std::fs::write(&part, text)?;
@@ -234,8 +193,6 @@ fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
     })
 }
 
-/// The values the file holds now, in `SETTINGS` order (what "differs from the pack" means once a person edited the
-/// file by hand). None when the file cannot be read or lacks a key.
 pub fn read_values(config: &str) -> Option<[f64; 43]> {
     let lines: Vec<&str> = config.split('\n').collect();
     let mut out = [0.0; 43];
@@ -245,13 +202,11 @@ pub fn read_values(config: &str) -> Option<[f64; 43]> {
     Some(out)
 }
 
-/// Another program holds the file: Windows' sharing and lock violations.
+/// Windows sharing violation (32) and lock violation (33).
 fn in_use(e: &std::io::Error) -> bool {
     matches!(e.raw_os_error(), Some(32 | 33))
 }
 
-/// One file: read, its values that differ replaced, swapped in. A missing file is refused, not created; a file that
-/// already holds the values is left alone. How many values changed.
 pub fn write_place(file: &Path, values: &[f64; 43]) -> Result<usize, Refusal> {
     let said = |e: &std::io::Error| mere_log::observe!(Warn, "apply: {}: {e}", file.display());
     let text = std::fs::read_to_string(file).map_err(|e| {
@@ -266,8 +221,7 @@ pub fn write_place(file: &Path, values: &[f64; 43]) -> Result<usize, Refusal> {
     if count > 0 {
         write_atomic(file, &text).map_err(|e| {
             said(&e);
-            // Swapping a file in over one another program has open without sharing its deletion is denied: when the
-            // file is not read-only, that program is what is in the way.
+            // Windows denies (5) the swap over a file another program holds open without sharing delete.
             let denied = e.raw_os_error() == Some(5) && std::fs::metadata(file).is_ok_and(|m| !m.permissions().readonly());
             if in_use(&e) || denied { Refusal::InUse } else { Refusal::Write }
         })?;
@@ -276,9 +230,6 @@ pub fn write_place(file: &Path, values: &[f64; 43]) -> Result<usize, Refusal> {
     Ok(count)
 }
 
-/// The whole of an apply: each place is written whatever runs and whatever became of the others, a source's snapshot
-/// after it; then the machine is looked at to say what will only see the values at its next start. A machine that
-/// cannot be looked at is no reason to refuse. `own_server` is the preview's own server, which is not the dev server.
 pub fn apply(host: &dyn Host, spots: &[Spot], own_server: Option<&Path>, values: &[f64; 43]) -> Report {
     let places = spots
         .iter()
@@ -307,7 +258,6 @@ pub fn apply(host: &dyn Host, spots: &[Spot], own_server: Option<&Path>, values:
     Report { values: *values, places, running }
 }
 
-/// The real machine.
 pub struct SystemHost;
 
 impl Host for SystemHost {
@@ -330,7 +280,6 @@ mod tests {
     use super::*;
     use crate::settings::pack_values;
 
-    /// A copy of the pack's file in the form that matters: comments, sections, an integer, a `0.0`, a switch.
     fn config() -> String {
         let mut s = String::from("{\n");
         s.push_str("  \"minor_version\": 1,\n");
@@ -347,7 +296,6 @@ mod tests {
                 (_, v) if v == 0.0 => "0.0".to_string(),
                 (_, v) => v.to_string(),
             };
-            // A comment that names another key in quotes: it must not be taken for the key.
             s.push_str(&format!("    // Sets \"{}\" and more. Game restart required!\n", set.key));
             s.push_str(&format!("    \"{}\": {v},\n", set.key));
         }
@@ -443,7 +391,6 @@ mod tests {
     const CLIENT: &str = r#"C:\Code\prism\java\bin\javaw.exe -Xmx4G -cp lib.jar org.prismlauncher.EntryPoint"#;
     const GRADLE: &str = r#"C:\Code\bin\java.exe --add-opens=java.base/java.lang=ALL-UNNAMED -cp gradle-launcher.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.10"#;
 
-    /// A place of its own under the system's temp folder, with the file in it.
     fn place(name: &str) -> Spot {
         let dir = std::env::temp_dir().join(format!("mere-apply-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -477,7 +424,6 @@ mod tests {
         assert_eq!(running(&[java(GRADLE), java(CLIENT)], None), vec![Running::Game]);
         assert_eq!(running(&[java(SERVER)], None), vec![Running::Server(PathBuf::from(r"C:\Code\server"))]);
         assert_eq!(running(&[java(SERVER), java(CLIENT)], None), vec![Running::Game, Running::Server(PathBuf::from(r"C:\Code\server"))]);
-        // The preview's own throwaway server is not the dev server.
         let own = r#"java -jar C:\Code\preview\server\fabric-server-26.3-0.19.2.jar nogui"#;
         assert_eq!(running(&[java(own)], Some(Path::new(r"C:\Code\PREVIEW\Server"))), vec![]);
     }
@@ -532,8 +478,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(root_of(&t));
     }
 
-    /// A file another program holds without sharing it, as a game can: that place is refused as in use, and the
-    /// place after it is still written.
     #[test]
     fn a_locked_file_is_refused_as_in_use_and_the_next_place_is_written() {
         use std::os::windows::fs::OpenOptionsExt;
@@ -544,13 +488,11 @@ mod tests {
         let results: Vec<_> = r.places.iter().map(|w| (w.key.as_str(), w.result)).collect();
         assert_eq!(results, vec![("locked", Err(Refusal::InUse)), ("free", Ok(1))]);
         assert!(std::fs::read_to_string(&locked.file).unwrap().contains("\"vertical_scale\": 1.5,"), "the locked file is as it was");
-        // Held by a reader that lets others read but not delete: the swap is what fails then, still as in use.
         let shared = std::fs::OpenOptions::new().read(true).share_mode(1).open(&locked.file).unwrap();
         let swap = one(&Fake::new(vec![]), &locked, &with("vertical_scale", 2.0)).0;
         drop(shared);
         assert_eq!(swap, Err(Refusal::InUse));
         assert!(!locked.file.with_extension("json.tmp").exists(), "no part file is left");
-        // A read-only file is no game's doing.
         let mut perms = std::fs::metadata(&locked.file).unwrap().permissions();
         perms.set_readonly(true);
         std::fs::set_permissions(&locked.file, perms.clone()).unwrap();
@@ -563,7 +505,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(root_of(&free));
     }
 
-    /// A prod copy's pack source: the snapshot is written after it, and only when the source was.
     #[test]
     fn a_source_s_snapshot_follows_it() {
         let (mut source, snap) = (place("source"), place("snap"));
@@ -577,8 +518,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(root_of(&source));
         let _ = std::fs::remove_dir_all(root_of(&snap));
     }
-    /// The real file of the pack, when `OUTPOST_REPO` names the pack repository: every key of the panel is found
-    /// once, and applying the pack's own values changes nothing in a copy.
     #[test]
     fn the_real_config_is_understood() {
         let Some(dir) = std::env::var_os("OUTPOST_REPO") else {
@@ -592,7 +531,6 @@ mod tests {
         assert_eq!((out == text, n), (true, 0));
     }
 
-    /// The real machine answers (PowerShell is needed): run by hand with `--ignored`.
     #[test]
     #[ignore]
     fn the_real_host_lists_java() {

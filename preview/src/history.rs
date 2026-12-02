@@ -1,7 +1,3 @@
-//! The history of the figures (preview.html 1540-1637): one entry per map that came to the screen, kept in a file
-//! of the page's own JSON shape (its localStorage `preview.history`), and the lines drawn from them, worked out
-//! here as numbers and path text so that a test can hold them against the page's.
-
 use std::io;
 use std::path::Path;
 
@@ -13,24 +9,18 @@ use crate::run::Ask;
 use crate::settings::{SETTINGS, same_value};
 use crate::text;
 
-/// The figures followed run after run (line 494): those of the goal, then the two that pay for them.
 pub const FOLLOWED: [&str; 5] = ["flat", "expanse", "typical", "ocean", "high"];
 
-/// One map that came to the screen. `values` keep the order they were written in; a value that was not a number
-/// (null in the file) is NaN, which equals nothing, itself included.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
-    /// Milliseconds since 1970 (`Date.now()`).
     pub at: f64,
     pub seed: String,
     pub span: f64,
     pub step: f64,
     pub values: Vec<(String, f64)>,
-    /// In `FOLLOWED` order; None where the map's detail could not give the figure.
     pub figures: [Option<f64>; 5],
 }
 
-/// The entry of a map made from `made`, with its figures (line 1550). The settings go in `SETTINGS` order.
 pub fn entry(made: &Ask, f: &Figures, at_ms: f64) -> Entry {
     Entry {
         at: at_ms,
@@ -62,13 +52,10 @@ fn values_json(values: &[(String, f64)]) -> String {
     format!("{{{}}}", fields.join(","))
 }
 
-/// What two entries must share to be the same map (line 1551): `JSON.stringify([seed, span, step, values])`.
 pub fn key(e: &Entry) -> String {
     format!("[{},{},{},{}]", json_string(&e.seed), json_number(Some(e.span)), json_number(Some(e.step)), values_json(&e.values))
 }
 
-/// A map is kept once: a reload that finds the same seed, area, detail and settings adds nothing (line 1552).
-/// Returns whether the entry was kept.
 pub fn remember(history: &mut Vec<Entry>, e: Entry) -> bool {
     if history.last().is_some_and(|last| key(last) == key(&e)) {
         return false;
@@ -77,12 +64,10 @@ pub fn remember(history: &mut Vec<Entry>, e: Entry) -> bool {
     true
 }
 
-/// The runs a line follows (`runsHere`, 1563): this seed, over this area, at this detail.
 pub fn here<'a>(history: &'a [Entry], seed: &str, span: f64, step: f64) -> Vec<&'a Entry> {
     history.iter().filter(|e| e.seed == seed && e.span == span && e.step == step).collect()
 }
 
-/// The page's shape (line 1550), in the page's key order.
 pub fn to_json(history: &[Entry]) -> String {
     let items: Vec<String> = history
         .iter()
@@ -102,8 +87,6 @@ pub fn to_json(history: &[Entry]) -> String {
     format!("[{}]", items.join(","))
 }
 
-/// Reads what the page wrote, and what `to_json` writes. A missing figure or a null reads None, a null value
-/// reads NaN, and the settings keep the file's order.
 pub fn parse(text: &str) -> Result<Vec<Entry>, String> {
     let json = Json::parse(text)?;
     let list = match &json {
@@ -133,7 +116,6 @@ pub fn parse(text: &str) -> Result<Vec<Entry>, String> {
     Ok(out)
 }
 
-/// The kept history: none when the file is missing, none (and a warning) when it cannot be read.
 pub fn load(path: &Path) -> Vec<Entry> {
     let Ok(bytes) = std::fs::read(path) else { return Vec::new() };
     match String::from_utf8(bytes).map_err(|_| "not UTF-8".to_string()).and_then(|t| parse(&t)) {
@@ -149,7 +131,6 @@ pub fn save(path: &Path, history: &[Entry]) -> io::Result<()> {
     std::fs::write(path, to_json(history))
 }
 
-/// What a run changed from the one before it (`changes`, 1617-1624): the settings by their names.
 pub fn changes(was: Option<&Entry>, now: &Entry) -> String {
     let Some(was) = was else { return text::HISTORY_FIRST.to_string() };
     let moved: Vec<(&str, f64, f64)> = now
@@ -167,19 +148,13 @@ pub fn changes(was: Option<&Entry>, now: &Entry) -> String {
     if said.is_empty() { text::HISTORY_SAME.to_string() } else { said.join(", ") }
 }
 
-/// One line of the history: a figure over the runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrendRow {
     pub key: &'static str,
     pub name: &'static str,
-    /// The figure of the run pointed at, formatted.
     pub value: String,
-    /// Where the pointed run stands along the line.
     pub now_x: f64,
-    /// The path as the page writes it, points to one decimal.
     pub d: String,
-    /// The same points as numbers, one list per stretch the line is not broken in (a run whose detail could not
-    /// give the figure leaves a gap).
     pub lines: Vec<Vec<(f64, f64)>>,
     pub dot: Option<(f64, f64)>,
 }
@@ -190,10 +165,8 @@ pub struct Trend {
     pub probe: String,
 }
 
-/// The height of a line's box (line 313).
 pub const PLOT_H: f64 = mere_ui::PLOT_H as f64;
 
-/// `showHistory` (1569-1615) as data, for the runs of `here`. `pointed` is the run the pointer is over.
 pub fn trend(runs: &[&Entry], pointed: Option<usize>, width: f64) -> Trend {
     if runs.len() < 2 {
         return Trend { rows: Vec::new(), probe: text::HISTORY_FEW.to_string() };
@@ -213,7 +186,6 @@ pub fn trend(runs: &[&Entry], pointed: Option<usize>, width: f64) -> Trend {
         }
         let mut low = known.iter().copied().fold(f64::INFINITY, f64::min);
         let mut high = known.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        // A figure that did not move lies across the middle, not along an edge.
         if high - low < 1e-9 {
             low -= 1.0;
             high += 1.0;
@@ -287,7 +259,6 @@ mod tests {
         assert!(text.starts_with("[{\"at\":1,\"seed\":\"7\",\"span\":4096,\"step\":16,\"values\":{\"ridge_scale\":0.1,\"erosion_scale\":0.1},\"figures\":{\"flat\":38.5,"));
         assert!(text.contains("\"flat\":null"));
         assert_eq!(parse(&text).unwrap(), h);
-        // The page's own file may lack a figure, hold a null setting and a numeric seed.
         let page = parse("[{\"at\":5,\"seed\":94427382,\"span\":4096,\"step\":16,\"values\":{\"a\":null,\"b\":2},\"figures\":{\"flat\":null,\"ocean\":1.5}}]").unwrap();
         assert_eq!(page[0].seed, "94427382");
         assert!(page[0].values[0].1.is_nan());
@@ -307,7 +278,6 @@ mod tests {
         assert_eq!(flat.lines.len(), 2);
         assert_eq!(flat.lines[0].len(), 1);
         assert_eq!(flat.lines[1].len(), 2);
-        // 30 is the lowest: the bottom of the box, 2 + (PLOT_H - 4); 40 the highest: the top, 2; 35 halfway.
         let (bottom, middle) = (PLOT_H - 2.0, PLOT_H / 2.0);
         assert_eq!(flat.d, format!("M0.0,{bottom:.1}M220.0,2.0L330.0,{middle:.1}"));
         assert_eq!(flat.dot, Some((330.0, middle)));
@@ -325,7 +295,6 @@ mod tests {
         assert_eq!(t.rows[1].value, "1,250 blocks");
         assert_eq!(t.probe, "Run 1 of 2: the first one kept.");
         assert_eq!(trend(&refs[..1], None, 100.0).probe, text::HISTORY_FEW);
-        // A pointer past the end is the last run.
         assert_eq!(trend(&refs, Some(9), 100.0).probe, "Run 2 of 2: Erosion scale 0.1 \u{2192} 0.2.");
     }
 
@@ -343,7 +312,6 @@ mod tests {
         let mut c = a.clone();
         c.values.push(("vertical_scale".to_string(), 1.5));
         assert_eq!(changes(Some(&c), &b), "3 settings changed");
-        // A key the run before did not have is not a change; an unknown key is named as it is.
         assert_eq!(changes(Some(&a), &b), "Ridge scale 0.1 \u{2192} 0.3, Erosion scale 0.1 \u{2192} 0.2");
         let mut d = a.clone();
         d.values[0] = ("mystery".to_string(), 1.0);

@@ -1,6 +1,3 @@
-//! The native world preview: the launcher's bar and the three columns with the real settings, the map and the section, runs,
-//! and (step 18) the figures, the lists and the history, in the colours of the system's scheme.
-
 pub mod app;
 pub mod apply;
 pub mod apply_ui;

@@ -1,4 +1,3 @@
-//! The catalog, the settings table and the height bands, without a GPU.
 
 use preview::bands::{HEIGHT_STEPS, SEA, SEA_DEPTHS, band_colours, band_names};
 use preview::settings::{Kind, SETTINGS, grouped};

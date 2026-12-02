@@ -1,14 +1,3 @@
-//! The world preview's shell (build plan step 13): the bar and the three columns of `#page`
-//! (preview.html lines 63-88, 370-449), built with `mere-ui` and filled with the page's real settings
-//! sections and static values. The side panels are fluid (`panels.rs`): each is as wide as its content wants, the
-//! middle column is what they leave, its map a square of one rule, and when the window cannot hold both panels
-//! and the map's minimum side by side the panels stack under the stage.
-//!
-//! The right column follows the view with the page's own figures, lists and history (step 18). Each setting has its
-//! help: a "?" after its label opens a panel over the row with its hint (`text::SETTING_HINTS`), until closed. A
-//! field that differs from the pack's value has that value beside it. Not built: the select's menu, the ores group; in 3D, the structure marks, the right-drag pan, keys
-//! and touch, and the no3d note.
-
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -38,13 +27,8 @@ use crate::settings::{Kind, SETTINGS, pack_values, same_value};
 use crate::text;
 use crate::view_filter;
 
-/// Height of the top bar. The launcher's bar is 40 px (launcher line 77); natively it has no hairline (step 19.5),
-/// the 40 still holds.
 pub const BAR_H: f32 = 40.0;
-/// The space between the bar and the content under it, for the world preview and for Home. The page has 18 (preview.html line 77, `padding: 18px 28px 22px`); the maintainer asked for less once the bar floats (step 19.5).
 pub const CONTENT_TOP: f32 = 10.0;
-/// The scanned area's choices, in points of 16 blocks (preview.html lines 806-809): 256 to 4096 by 256, so 4,096
-/// to 65,536 blocks.
 pub const AREA_POINTS: [u32; 16] = {
     let mut a = [0; 16];
     let mut i = 0;
@@ -54,22 +38,15 @@ pub const AREA_POINTS: [u32; 16] = {
     }
     a
 };
-/// `widest` (line 808): past this many points the sixteen-block detail is out of reach.
 pub const AREA_FINE_MAX: u32 = 2048;
-/// `--under` (line 227): what the stage keeps free under the map for `#under`.
 const UNDER: f32 = 64.0;
-/// The smallest window, in device-independent pixels: what the narrow bar needs, or the two stacked panels with the
-/// gaps around them, whichever is more (`panels::MIN_WIDTH`), by 600. Derived, never typed.
 pub const MIN_SIZE: (f32, f32) = (panels::MIN_WIDTH, panels::MIN_HEIGHT);
 
-/// The command line's rule for `--size`, in pixels: raised to `MIN_SIZE`, with a warning when it was.
 pub fn min_size_px(size: (u32, u32)) -> (u32, u32) {
     let r = raise_to_min(Vec2::new(size.0 as f32, size.1 as f32));
     (r.x as u32, r.y as u32)
 }
 
-/// `size` raised to `MIN_SIZE` on each side, with a warning when it was: the one rule of the window's smallest
-/// size, for the window (which the system holds at it), the command line and the application alike.
 pub fn raise_to_min(size: Vec2) -> Vec2 {
     let raised = Vec2::new(size.x.max(MIN_SIZE.0), size.y.max(MIN_SIZE.1));
     if raised != size {
@@ -78,187 +55,112 @@ pub fn raise_to_min(size: Vec2) -> Vec2 {
     raised
 }
 
-/// What the page keeps of the original's wide layout (lines 75-81, 297, 303), apart from the panels' widths, which
-/// are `panels.rs`'s: the padding (the top is `CONTENT_TOP`, 10, instead of the page's 18, step 19.5), the gap
-/// between the columns of the figures grid, and the size of the goal figures.
-/// Beside, column_h = H - 40 - 10 - 22 = H - 72 and the square's side is min(middle_w, column_h - 64).
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Columns {
     pub pad: Edges,
-    /// The gap between the columns of the figures grid.
     pub fig_gap: f32,
-    /// The font size of the three goal figures.
     pub goal: f32,
 }
 
 pub const PAGE: Columns = Columns { pad: Edges::new(CONTENT_TOP, panels::GAP, 22.0, panels::GAP), fig_gap: panels::FIG_GAP, goal: 14.0 };
-/// A press the shell recorded and the application acts on after the build (a frame may build up to three times,
-/// so the shell never acts itself: recording is idempotent).
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Want {
     Generate,
     Stop,
     Export,
     OpenFolder,
-    /// Write the panel's values into the Tectonic config of each place ticked.
     Apply,
-    /// Ask the person for a game folder in the system's dialog ("Choose a folder…" in the list of places).
     ChooseFolder,
-    /// The window's buttons: the app turns them into requests to the window.
     Minimize,
     Maximize,
     Close,
 }
 
-/// The launcher's two tools (lines 228-236): the Home and the world preview. One is on at a time.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Mode {
     Home,
     Preview,
 }
 
-/// How the last run ended, which the page tells its host (`tell`, line 2673): the marker on the preview tool.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum RunEnd {
-    /// No run ended yet, or it was stopped.
     Idle,
     Ready,
     Failed,
 }
 
-/// A press on the grip between a panel and the stage: which panel, where the pointer was, and how wide the panel
-/// and the other one were then.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Grip {
-    /// 0 for the settings panel, 1 for the figures panel.
     pub side: usize,
     pub from: f32,
     pub start: f32,
     pub other: f32,
 }
 
-/// What the application owns; the widgets read it and a click or a keystroke changes it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreviewState {
-    /// The two side panels, settings then figures: open on the bar's buttons, and the width a hand gave each (None:
-    /// its natural width). The widths live for the session and are not kept on disk.
     pub panel_open: [bool; 2],
     pub panel_w: [Option<f32>; 2],
-    /// The press on a grip being dragged.
     pub grip: Option<Grip>,
-    /// The scroll of each panel as one whole, when the panels are stacked.
     pub panel_y: [f32; 2],
-    /// The strip's pressed view: 0 to 5 are `text::VIEWS`, 6 (`paint::SECTION`) is the section.
     pub view: usize,
     pub in3d: bool,
-    /// How finely the 3D view draws the land: the pressed one of `text::LEVELS`.
     pub level: Level,
     pub seed: String,
     pub world_open: bool,
     pub settings_open: bool,
     pub figures_open: bool,
     pub history_open: bool,
-    /// The settings' values, in `SETTINGS` order.
     pub values: [f64; 43],
-    /// What the pack's config holds: the values `pack` puts back, and what Apply is compared to. The pack's own,
-    /// copied from `settings`, until an Apply writes the panel's.
     pub baseline: [f64; 43],
-    /// Where Apply writes: every place found that holds a Tectonic config and every game folder chosen, each ticked
-    /// or not, with what its file holds (`places.rs`). Apply is lit while a place ticked does not hold the form.
     pub places: Vec<crate::places::Place>,
-    /// The list of places is open above its line.
     pub places_open: bool,
-    /// The last folder chosen in the list was no game: said in amber until a folder is taken.
     pub folder_refused: bool,
-    /// What the last Apply said.
     pub apply: crate::apply::Notice,
-    /// The pressed detail: an index in `text::DETAILS`.
     pub detail: usize,
-    /// The list of details is open above Generate's chevron.
     pub details_open: bool,
     pub settings_y: f32,
-    /// The filter above the settings: on, only the groups related to the pressed view are listed (iew_filter).
-    /// It stays on when the view changes.
     pub view_only: bool,
-    /// What the settings list was cut to at the last frame (iew_filter::list_key), to reset the scroll when it changes.
     pub settings_list: Option<usize>,
     pub list_y: f32,
-    /// How the 2D map is looked at, and the press that may become a carry or a click.
     pub look: Look,
     pub carry: Option<Carry>,
-    /// What is chosen in each of the five views (by id): what the map shows alone.
     pub chosen: [BTreeSet<String>; crate::paint::MAP_VIEWS],
-    /// The 3D camera: made when the 3D view is first built, and kept across view and shape switches (the page
-    /// resets it only when the area's width changes, line 1873).
     pub orbit: Option<Orbit>,
-    /// Where the pointer was at the last frame of a press that began on the 3D view.
     pub turn_from: Option<Vec2>,
-    /// The cut of the section being looked at (0-based).
     pub cut_at: usize,
-    /// How the cut is looked at; `CutLook::FRESH` until its first settling.
     pub cut_look: CutLook,
-    /// A press on the cut: where it began and the look then.
     pub cut_carry: Option<(Vec2, CutLook)>,
-    /// A press on the strip: how far from the frame's left edge it took hold.
     pub nav_carry: Option<f64>,
-    /// The ores chosen in the section's list, by kind name (`chosen.section`): the cut draws these alone.
     pub chosen_ores: BTreeSet<String>,
-    /// The scanned area in 16-block points, the page's `samples` (what the area select holds).
     pub samples: u32,
-    /// What the map on screen was made from (the page's `shown`): a fact of the world, whatever the form says.
     pub made: Option<Ask>,
-    /// The run being followed, if one is under way.
     pub follow: Option<Follow>,
-    /// The status line's two sentences that outlive a run: the trouble (in the warning tone) and what was said.
     pub trouble: String,
     pub said: String,
-    /// `#steps`: the last run's steps, or an export's notice.
     pub steps: Steps,
-    /// The press to act on after this build.
     pub want: Option<Want>,
-    /// A copy of the learned pace the shell reads for the detail tabs' waits; the application owns the file.
-    /// Shared, like `history` and `before`: the application compares the state with a copy at each build pass, and
-    /// these are only read by the shell, so the copy shares them rather than duplicating them.
     pub pace: Arc<Pace>,
-    /// The history of the figures, every seed: the shell follows the runs of the map on screen (history::here).
     pub history: Arc<Vec<Entry>>,
-    /// The figures of the run before the one on screen (the page's preview.before).
     pub before: Option<Arc<Figures>>,
-    /// What the list's filter holds.
     pub filter: String,
-    /// The tool on screen. The preview's state, its run and its timers go on while Home is shown: the launcher
-    /// only hides the preview's frame.
     pub mode: Mode,
     pub maximized: bool,
-    /// The preview was on screen since its last run ended (the launcher's `previewSeen`).
     pub preview_seen: bool,
     pub ended: RunEnd,
-    /// The bar's `#account` (launcher line 84): who plays, said once beside the game's name. None while unknown, and
-    /// in the standalone preview, which has no account.
     pub account: Option<String>,
-    /// What the account's menu lists, as Home gave it, and whether it is open. `account_ask` is what the person asked of
-    /// it in the last build, taken by the application once the build is over.
     pub account_menu: Arc<crate::home::AccountMenu>,
     pub account_open: bool,
     pub account_ask: Option<crate::home::AccountAsk>,
-    /// Home shows its first-start set-up (`Home::bare_bar`): the bar keeps only the brand's cube and name and the window's
-    /// buttons, with no tools and no account.
     pub bare: bool,
-    /// The tools' options sliding open and shut (launcher line 124), 1 being open. Kept in step with `mode`: a
-    /// state that names a mode without it is put right when the bar is built.
     pub options: Slide,
-    /// The width the options take when open, as the last frame measured it: what the slide scales.
     pub options_w: f32,
-    /// The system asks for no animation (read once at start): the slide then jumps.
     pub reduce_motion: bool,
-    /// The setting whose help is open over its row, as an index in `SETTINGS`. It stays open until it is closed.
     pub help: Option<usize>,
-    /// The settings list showed its scrollbar last frame: the filter above it keeps the same gap on the right.
     pub settings_bar: bool,
 }
 
 impl PreviewState {
-    /// The page after `loadWorld`: the form holds the settings of the run that made the map.
     pub fn for_world(world: Option<&World>) -> PreviewState {
         let mut s = PreviewState::default();
         if let Some(ask) = world.and_then(run::ask_of) {
@@ -270,7 +172,6 @@ impl PreviewState {
 }
 
 impl Default for PreviewState {
-    /// The page after loading a preview in the relief view, in a fresh browser (the seed is `preview.json`'s).
     fn default() -> PreviewState {
         PreviewState {
             panel_open: [true, true],
@@ -336,43 +237,29 @@ impl Default for PreviewState {
     }
 }
 
-/// Where the shell's parts are, for tests and for the steps that draw into them. Filled while building.
 #[derive(Clone, Debug)]
 pub struct ShellIds {
     pub page: Id,
     pub left: Id,
     pub middle: Id,
     pub right: Id,
-    /// The bar of the window, its brand, the two tools' buttons (Home, preview) and the window's three buttons.
     pub bar: Id,
     pub brand: Id,
-    /// The account's button and its open menu (Id::ROOT while there is no menu or it is shut).
     pub account: Id,
     pub account_list: Id,
-    /// The bar's two buttons that open and close the settings and the figures panel (Id::ROOT in Home).
     pub toggles: [Id; 2],
-    /// The grips between each panel and the stage (Id::ROOT when stacked or the panel is closed).
     pub grips: [Id; 2],
-    /// How the page was laid out: the panels' widths and whether they are stacked.
     pub plan: Plan,
-    /// The scroll area of each panel as one whole (stacked only), and every scroll area built in the page.
     pub panel_scrolls: [Id; 2],
     pub scroll_areas: Vec<Id>,
     pub tools: [Id; 2],
     pub ends: [Id; 3],
-    /// Every button of the bar (the tools', the tabs' and the window's): what a press on the bar does not drag.
     pub bar_buttons: Vec<Id>,
-    /// The pane under the bar while Home is on.
     pub home_pane: Id,
-    /// The pane's content box under Home, inset like the preview's page.
     pub home_body: Id,
-    /// The tools' strip in the middle of the bar, and the preview's tabs in it.
     pub strip: Id,
-    /// The box that slides the preview's tabs open (Id::ROOT while they are not built).
     pub options: Id,
     pub tabs: Vec<Id>,
-    /// The strip's "More" tab (Id::ROOT unless the bar lacks room for every view) and the form the bar took at this
-    /// width: what it shows and what "More" holds.
     pub more: Id,
     pub form: crate::overflow::Form,
     pub world_head: Id,
@@ -381,48 +268,33 @@ pub struct ShellIds {
     pub history_head: Id,
     pub seed: Id,
     pub select: Id,
-    /// `#areaHint`, built only past the widest fine area.
     pub area_hint: Id,
-    /// The line "Back to" and its two choices that put every value back, then each of them: the pack's, Tectonic's own.
     pub profiles: Id,
     pub back_pack: Id,
     pub original: Id,
-    /// The arrow in each group's title that puts the group back to the pack's (Id::ROOT while the group is the pack's),
-    /// and the pack's value beside each field that differs from it (Id::ROOT beside the others), in `SETTINGS` order.
     pub group_resets: [Id; 5],
     pub pack_marks: Vec<Id>,
     pub settings_scroll: Id,
     pub group_heads: Vec<Id>,
-    /// In `SETTINGS` order.
     pub rows: Vec<Id>,
-    /// The "?" after each setting's label, in `SETTINGS` order.
     pub help_marks: Vec<Id>,
-    /// The open help under its row, its title, its text and its close cross (Id::ROOT while none is open).
     pub help: Id,
     pub help_title: Id,
     pub help_text: Id,
     pub help_close: Id,
-    /// The help's last line, a setting's values and range (Id::ROOT for the filter's help).
     pub help_facts: Id,
-    /// The filter's row, its label, its count of settings on show (Id::ROOT while the filter is off) and its "?".
     pub view_only: Id,
     pub filter_label: Id,
     pub filter_count: Id,
     pub filter_mark: Id,
     pub reset: Id,
-    /// The place line, its open list and the list's rows (Id::ROOT, empty, while closed), and what the line says.
     pub place_line: Id,
     pub place_list: Id,
     pub place_rows: Vec<Id>,
-    /// The list's "Choose a folder…" row, while the list is open.
     pub place_action: Id,
-    /// The sentence under Apply about the places: no game found, or the folder chosen refused.
     pub place_note: &'static str,
     pub place_text: String,
-    /// The two actions at the bottom of the panel, `generate` and `apply`: a first press opens the choices above the
-    /// row, a second does the action.
     pub apply: Id,
-    /// The chevron parts of the two actions (`generate` and `apply` are their words); the place line is Apply's.
     pub generate_more: Id,
     pub apply_note: Id,
     pub apply_text: String,
@@ -432,75 +304,52 @@ pub struct ShellIds {
     pub generate: Id,
     pub stage: Id,
     pub frame: Id,
-    /// The map itself (a canvas), when the frame holds one.
     pub map: Id,
-    /// The 3D view's square (a canvas), when the frame holds one; the app draws the scene into its rect.
     pub relief: Id,
-    /// The 3D view's levels, under it beside Export; `ROOT` outside the 3D view.
     pub levels: [Id; 3],
     pub under: Id,
     pub probe: Id,
-    /// What the probe line says, whole (the line itself is cut with an ellipsis when it does not fit).
     pub probe_text: String,
-    /// What the note over the frame says (empty when there is none).
     pub note_text: String,
     pub export: Id,
     pub figures_grid: Id,
-    /// Every cell's text of the figures grid, in order (the rule's and the blanks' are empty).
     pub figures_text: Vec<String>,
     pub goal_values: Vec<Id>,
-    /// #history's column (the hover area), the plot slot of each line, and what the probe line says.
     pub history_body: Id,
     pub trends: Vec<Id>,
     pub history_probe: String,
     pub list_block: Id,
-    /// The list's title as shown: "HEIGHTS", or "ORES" in the section.
     pub list_title: String,
     pub pick: Id,
-    /// What #pick says, whole: the hint, or the names, the share and the word that clears.
     pub pick_text: String,
-    /// The chosen rows' names (buttons) and the one that clears the choice.
     pub pick_names: Vec<Id>,
     pub pick_none: Id,
-    /// The text field that filters the rows.
     pub filter: Id,
     pub list_scroll: Id,
-    /// The rows shown, in order, and the list's own id of each (a biome's, a structure's, a band's number).
     pub list_rows: Vec<Id>,
     pub list_keys: Vec<String>,
-    /// The part heads shown, with their name and their count, and the rows of the absent biomes.
     pub list_parts: Vec<Id>,
     pub list_part_words: Vec<(String, String)>,
     pub absent_rows: Vec<Id>,
-    /// The cut of the section (a column inside the frame), its strip, the strip's note and the cut at true scale
-    /// (canvases): the ids are Id::ROOT unless a cut is shown.
     pub cut: Id,
     pub nav: Id,
     pub nav_note: Id,
     pub cut_view: Id,
-    /// The cut view's border box as the look arithmetic takes it (before layout): width and height.
     pub cut_box: (f64, f64),
-    /// "Another cut", when the section view has a section.
     pub next_cut: Id,
-    /// The ore rows of the section's list, in `ORE_KINDS` order.
     pub ores: Vec<Id>,
-    /// The square beside the generate button, while a run is under way (Id::ROOT otherwise).
     pub stop: Id,
-    /// `#steps`, its hairline, and the export notice with its two links (Id::ROOT unless shown).
     pub steps: Id,
     pub steps_bar: Id,
     pub saved: Id,
     pub open_folder: Id,
     pub close_notice: Id,
-    /// What the status line says, whole ("" when it is not built), and the word on the generate button.
     pub status_text: String,
     pub generate_text: String,
-    /// The steps as the line shows them: "✓ label 12 s" for a done one, "› label" for the one under way.
     pub steps_items: Vec<String>,
 }
 
 impl ShellIds {
-    /// Keeps a side panel's id: the left one or the right one, `Id::ROOT` when it is closed.
     fn left_right(&mut self, side: usize, id: Option<Id>) {
         let id = id.unwrap_or(Id::ROOT);
         if side == 0 {
@@ -627,17 +476,14 @@ impl Default for ShellIds {
     }
 }
 
-/// `.column` (line 106): a flex column that may shrink below its content.
 fn column() -> Style {
     Style { column: true, min_h: Dim::Px(0.0), ..Style::default() }
 }
 
-/// `flex: 1; min-height: 0`.
 fn fills() -> Style {
     Style { grow: 1.0, shrink: 1.0, basis: Dim::Px(0.0), min_h: Dim::Px(0.0), ..Style::default() }
 }
 
-/// `.row` (line 204): a label column of 9em and the control.
 fn world_row() -> Style {
     Style {
         display: Display::Grid,
@@ -652,26 +498,18 @@ fn rgb(c: [u8; 3]) -> Color {
     Color::hex(((c[0] as u32) << 16) | ((c[1] as u32) << 8) | c[2] as u32)
 }
 
-/// Builds the shell into the frame the caller began (`begin_frame(size)` before, `end_frame` after). `size` is
-/// the window's: the map's side is arithmetic from it, because the square needs the column's height before
-/// layout. `world` is the preview on the map, if there is one.
 pub fn build(ui: &mut Ui, s: &mut PreviewState, size: Vec2, world: Option<&World>, shown: Option<&Shown>, home: Option<&mut dyn Home>) -> ShellIds {
     build_run(ui, s, size, world, world, shown, home)
 }
 
-/// `build` while a run draws on the stage: `stage` is the run's picture (its sketch, then its map), which the frame
-/// shows, while the bar and the figures stay those of `world`, the map before (lines 2618-2619).
 pub fn build_run(ui: &mut Ui, s: &mut PreviewState, size: Vec2, world: Option<&World>, stage: Option<&World>, shown: Option<&Shown>, home: Option<&mut dyn Home>) -> ShellIds {
     let t = *ui.theme();
     let cols = PAGE;
     let mut ids = ShellIds::default();
-    // A map stopped at a coarser detail cannot give these views (line 2509): the page goes back to the biomes.
     if world.is_some_and(World::coarse) && crate::paint::needs_full(s.view) {
         s.view = View::Biomes.index();
     }
 
-    // The panels' widths come first: the stage is what they leave. A hand's drag is applied before, so that the
-    // frame it happens in already shows it.
     let open = s.panel_open;
     let plan = panels::plan(size.x, open, s.panel_w);
     if plan.stacked || s.mode != Mode::Preview {
@@ -682,24 +520,18 @@ pub fn build_run(ui: &mut Ui, s: &mut PreviewState, size: Vec2, world: Option<&W
     ids.plan = plan;
     let stacked = plan.stacked;
     let (middle_w, column_h) = if stacked {
-        // The stage takes the half of the height under the bar, and its content starts under the bar's gap.
         let gap = panels::GAP_STACKED;
         (size.x - 2.0 * gap, ((size.y - BAR_H) / 2.0).floor() - cols.pad.top)
     } else {
         let beside = open.iter().filter(|o| **o).count();
         (size.x - panels::gaps(beside) as f32 * panels::GAP - plan.widths[0] - plan.widths[1], size.y - BAR_H - cols.pad.top - cols.pad.bottom)
     };
-    // Line 227: `side = min(the column's width, its height - --under)`.
     let side = middle_w.min(column_h - UNDER).max(0.0);
-    // The section takes the square's place (line 283): the column's whole width, and its height less `--under`.
     let frame_size = if s.view == crate::paint::SECTION { (middle_w.max(0.0), (column_h - UNDER).max(0.0)) } else { (side, side) };
 
-    // body (lines 63-72): a column filling the window.
     ui.node("body", Style { column: true, ..fills() }, |ui| {
         crate::bar::build(ui, s, &mut ids, world, size.x);
-        // Home: the page's columns are not built. The launcher's home is step 21, so its pane says so.
         if s.mode == Mode::Home {
-            // A host that gives a Home fills the whole pane (it pads inside its own scroll area).
             if let Some(home) = home {
                 ids.home_pane = ui.node("home", fills(), |ui| home.build(ui, Vec2::new(size.x, size.y - BAR_H)));
                 return;
@@ -713,8 +545,6 @@ pub fn build_run(ui: &mut Ui, s: &mut PreviewState, size: Vec2, world: Option<&W
             ids.home_body = home_body;
             return;
         }
-        // The stage template: beside, the panels pinned to the edges with a grip in each gap; stacked, the stage on top
-        // and the open panels under it, each one whole that scrolls. A closed panel is not built and takes no room.
         let widths = [open[0].then_some(plan.widths[0]), open[1].then_some(plan.widths[1])];
         let layout = if stacked {
             let gap = panels::GAP_STACKED;
@@ -745,9 +575,6 @@ pub fn build_run(ui: &mut Ui, s: &mut PreviewState, size: Vec2, world: Option<&W
     ids
 }
 
-/// Moves a panel with the grip being dragged: its width is where the press began plus the pointer's travel, between
-/// the panel's minimum and what leaves the stage its own. The press is read until it is over, not only while held,
-/// so the last movement before the release is not lost.
 fn drag_panel(ui: &Ui, s: &mut PreviewState, width: f32) {
     let (Some(g), Some(p)) = (s.grip, ui.pointer()) else { return };
     if p.x == g.from {
@@ -757,8 +584,6 @@ fn drag_panel(ui: &Ui, s: &mut PreviewState, width: f32) {
     s.panel_w[g.side] = Some(panels::clamp_drag(width, s.panel_open, g.other, g.start + travel));
 }
 
-/// What a press on a panel's grip does: it takes hold of the panel's width, which `drag_panel` moves while it is held;
-/// a double click puts the panel back to its natural width.
 fn grip(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, side: usize, g: GripResp) {
     let plan = ids.plan;
     ui.title(g.resp.id, text::RESIZE_PANEL);
@@ -776,8 +601,6 @@ fn grip(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, side: usize, g: G
     }
 }
 
-/// The left column (lines 370-400): the world, the settings, and the run block under them. `stacked`: the whole
-/// column is one scroll area (the caller's), so the settings list shows its rows in it instead of scrolling by itself.
 fn left_column(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, stacked: bool) {
     let muted = TextLook::body(Tone::Muted);
 
@@ -789,20 +612,17 @@ fn left_column(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, stacked: b
         });
         ui.node("areaRow", world_row(), |ui| {
             ui.text(text::SPAN, muted);
-            // The page's sixteen widths (lines 806-809): 256 to 4096 points of 16 blocks, by 256.
             let labels: Vec<String> = AREA_POINTS.iter().map(|&p| text::span_value(p as f64 * 16.0)).collect();
             let mut at = AREA_POINTS.iter().position(|&p| p == s.samples).unwrap_or(0);
             let r = ui.select_menu("area", &labels, &mut at, SelectOpts { height: Some(mere_ui::tokens::CONTROL_COMPACT), ..SelectOpts::default() });
             ids.select = r.resp.id;
             if r.changed {
                 s.samples = AREA_POINTS.get(at).copied().unwrap_or(s.samples);
-                // Past 32,768 blocks the sixteen-block map is out of reach: the next coarser one (line 812).
                 if s.samples > AREA_FINE_MAX && DETAIL_BLOCKS[s.detail] == 16 {
                     s.detail = DETAIL_BLOCKS.iter().position(|&d| d == 32).unwrap_or(s.detail);
                 }
             }
         });
-        // `#areaHint` (lines 382, 814), shown only past the widest fine area.
         if s.samples > AREA_FINE_MAX {
             ids.area_hint = ui.node("areaHint", Style::default(), |ui| ui.paragraph(text::SPAN_COARSE, TextLook::small(Tone::Muted)));
         }
@@ -812,7 +632,6 @@ fn left_column(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, stacked: b
     let r = ui.fold_with("settings", text::PROFILES, &mut s.settings_open, mere_ui::FoldOpts { grow: !stacked, ..Default::default() }, |ui| {
         let mut help = Help { open: &mut s.help };
         crate::apply_ui::back_line(ui, &mut s.values, &s.baseline, ids);
-        // Stacked, the list has no bar of its own: the column's scroll serves the filter and the list alike.
         let gutter = if s.settings_bar && !stacked { mere_ui::GUTTER } else { 0.0 };
         view_only_row(ui, (&mut s.view_only, s.view), gutter, &mut help, ids);
         s.settings_bar = settings_scroll(ui, (s.view_only, s.view), &mut s.settings_list, &mut s.settings_y, (&mut s.values, &s.baseline), &mut help, ids, stacked);
@@ -822,18 +641,12 @@ fn left_column(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, stacked: b
     run_block(ui, s, ids);
 }
 
-/// The filter's help in `PreviewState::help`, past the settings' indices.
 pub const FILTER_HELP: usize = SETTINGS.len();
 
-/// A setting's row as wide as the panel less the scrollbar's gutter: what its label's lines are broken at. Read from
-/// the plan, as the layout does not give it before it is laid out.
 fn row_width(ids: &ShellIds) -> f32 {
     ids.plan.widths[0] - mere_ui::GUTTER
 }
 
-/// The filter, on the grid of the settings' rows so that its toggle sits above their fields: a label that names the
-/// pressed map with its "?" as the settings have, while on how many settings are left on show, then the toggle.
-/// `filter` is the toggle's value and the pressed view; `gutter` the gap the list's scrollbar keeps on the right.
 fn view_only_row(ui: &mut Ui, filter: (&mut bool, usize), gutter: f32, help: &mut Help, ids: &mut ShellIds) {
     let (only, view) = filter;
     let label = text::view_only(view);
@@ -843,8 +656,6 @@ fn view_only_row(ui: &mut Ui, filter: (&mut bool, usize), gutter: f32, help: &mu
     });
     let open = *help.open == Some(FILTER_HELP);
     let text = HelpText { title: text::VIEW_ONLY_TITLE, hint: text::VIEW_ONLY_HINT, facts: "" };
-    // The rows below sit in a scroll that keeps a gutter for its bar on the right while it shows; the same gap here
-    // lines the toggle up with their fields.
     let row = ValueRow { label: &label, note: count.as_deref().unwrap_or(""), mark: text::HELP_MARK, width: row_width(ids) + gutter, control_w: panels::setting_field(), gutter };
     let r = ui.value_row("view_only", row, open.then_some(text), |ui| {
         ui.toggle("field", only, text::ON, text::OFF);
@@ -859,7 +670,6 @@ fn view_only_row(ui: &mut Ui, filter: (&mut bool, usize), gutter: f32, help: &mu
     keep_help(ids, r.help, help.open);
 }
 
-/// A value as its field shows it: a number as the number field writes it, a switch as on or off.
 fn value_words(kind: Kind, v: f64) -> String {
     match kind {
         Kind::Number(_) => crate::settings::shown(v),
@@ -867,7 +677,6 @@ fn value_words(kind: Kind, v: f64) -> String {
     }
 }
 
-/// The last line of a setting's help: Tectonic's own value, the pack's, and the range of a number.
 fn setting_facts(i: usize, baseline: &[f64; 43]) -> String {
     let set = &SETTINGS[i];
     let (original, pack) = (value_words(set.kind, set.original), value_words(set.kind, baseline[i]));
@@ -877,13 +686,9 @@ fn setting_facts(i: usize, baseline: &[f64; 43]) -> String {
     }
 }
 
-/// `#settings` (lines 157-164): five groups, each a title over its rows, then the reset hint.
-/// cut is the filter and the pressed view; list what the list was cut to last frame. True when the list shows its
-/// scrollbar.
 #[allow(clippy::too_many_arguments)]
 fn settings_scroll(ui: &mut Ui, cut: (bool, usize), list: &mut Option<usize>, y: &mut f32, held: (&mut [f64; 43], &[f64; 43]), help: &mut Help, ids: &mut ShellIds, stacked: bool) -> bool {
     let (values, baseline) = held;
-    // The list is cut to the pressed view when the filter is on; a new cut starts at the top, where the first group is.
     let key = view_filter::list_key(cut.0, cut.1);
     if *list != key {
         *list = key;
@@ -892,12 +697,9 @@ fn settings_scroll(ui: &mut Ui, cut: (bool, usize), list: &mut Option<usize>, y:
     let groups = view_filter::visible(cut.0, cut.1);
     let width = row_width(ids);
     let mut rows = |ui: &mut Ui, ids: &mut ShellIds| {
-        // A group filtered out is left out; the groups part themselves from the one before.
         for (g, members) in groups.iter().enumerate().filter(|(_, m)| !m.is_empty()) {
-            // The whole group, shown or filtered out: the arrow at the end of its title puts back what the title names.
             let whole: Vec<usize> = (0..SETTINGS.len()).filter(|&i| SETTINGS[i].group == g).collect();
             let moved = whole.iter().any(|&i| !same_value(values[i], baseline[i]));
-            // The arrow only says it was pressed: the rows hold the values while it is built.
             let mut arrow = None;
             let reset = |ui: &mut Ui| {
                 if moved {
@@ -910,10 +712,8 @@ fn settings_scroll(ui: &mut Ui, cut: (bool, usize), list: &mut Option<usize>, y:
             let r = ui.titled_group(&format!("g{g}"), text::GROUPS[g], reset, |ui| {
                 for &i in members {
                     let set = &SETTINGS[i];
-                    // The pack's value, said beside a field that differs from it.
                     let pack = (!same_value(values[i], baseline[i])).then(|| value_words(set.kind, baseline[i]));
                     let open = *help.open == Some(i);
-                    // The facts are written only for the row whose help is open.
                     let facts = open.then(|| setting_facts(i, baseline));
                     let about = facts.as_deref().map(|facts| HelpText { title: set.label, hint: text::setting_hint(set.key), facts });
                     let row = ValueRow { label: set.label, note: pack.as_deref().unwrap_or(""), mark: text::HELP_MARK, width, control_w: panels::setting_field(), gutter: 0.0 };
@@ -933,7 +733,6 @@ fn settings_scroll(ui: &mut Ui, cut: (bool, usize), list: &mut Option<usize>, y:
                         ui.title(note, text::PACK_VALUE_HINT);
                     }
                     if r.mark.clicked {
-                        // The same mark again closes it; another one moves it to its own setting.
                         *help.open = if open { None } else { Some(i) };
                     }
                     built.push((i, r));
@@ -953,13 +752,11 @@ fn settings_scroll(ui: &mut Ui, cut: (bool, usize), list: &mut Option<usize>, y:
             }
             ids.group_heads.push(r.head);
         }
-        // Line 161.
         ids.reset = ui.node("reset", Style { column: true, shrink: 0.0, pad: Edges::new(mere_ui::tokens::GAP_WIDE, 0.0, 0.0, 0.0), ..Style::default() }, |ui| {
             ui.paragraph(text::PACK_NOTE, TextLook::small(Tone::Muted));
         });
     };
     if stacked {
-        // The column's one scroll holds the rows: a plain box here, so that no scroll area is inside another.
         ids.settings_scroll = ui.node("settings", Style { column: true, shrink: 0.0, ..Style::default() }, |ui| rows(ui, ids));
         false
     } else {
@@ -970,12 +767,10 @@ fn settings_scroll(ui: &mut Ui, cut: (bool, usize), list: &mut Option<usize>, y:
     }
 }
 
-/// The setting whose help is open.
 struct Help<'a> {
     open: &'a mut Option<usize>,
 }
 
-/// The arrow that puts a group back: a stroke that comes round and points left, in the kit's small icon square.
 const BACK: &str = "M4 2h1v1h-1zM3 3h1v1h-1zM2 4h7v1h-7zM3 5h1v1h-1zM4 6h1v1h-1zM9 5h1v3h-1zM4 8h5v1h-5z";
 
 fn back_icon() -> &'static Icon {
@@ -988,7 +783,6 @@ fn back_icon() -> &'static Icon {
     })
 }
 
-/// Keeps the ids of an open help panel that the tests read; the cross closes it.
 fn keep_help(ids: &mut ShellIds, help: Option<mere_ui::HelpResp>, open: &mut Option<usize>) {
     let Some(r) = help else { return };
     ids.help = r.panel;
@@ -1001,8 +795,6 @@ fn keep_help(ids: &mut ShellIds, help: Option<mere_ui::HelpResp>, open: &mut Opt
     }
 }
 
-/// Escape closes the open help, after an open menu and a focused field have had theirs (they take it first). True
-/// when it did, and the event goes no further.
 pub fn help_escape(s: &mut PreviewState, ui: &Ui, e: &mere_app::Event) -> bool {
     let escape = matches!(e, mere_app::Event::Key { key: mere_app::Key::Escape, .. });
     if escape && !ui.menu_open() && ui.focused().is_none() && s.help.is_some() {
@@ -1012,8 +804,6 @@ pub fn help_escape(s: &mut PreviewState, ui: &Ui, e: &mere_app::Event) -> bool {
     false
 }
 
-/// What `#status` says (`showButton`, lines 799-802, and `tick`, 2610-2615): the clock while a run is followed, else
-/// the trouble, or what was said.
 fn status_words(s: &PreviewState) -> String {
     if let Some(f) = &s.follow {
         let elapsed = duration(f.seconds);
@@ -1021,7 +811,6 @@ fn status_words(s: &PreviewState) -> String {
             Some(e) => text::running(&elapsed, &duration(e)),
             None => text::measuring(&elapsed),
         };
-        // A partial map is drawn like a sketch (line 1230): its points not reached yet are the sketch's.
         return if matches!(f.drawn, Drawn::Sketch(_) | Drawn::Partial(_)) { format!("{clock} {}", text::SKETCH_READABLE) } else { clock };
     }
     if !s.trouble.is_empty() {
@@ -1033,30 +822,23 @@ fn status_words(s: &PreviewState) -> String {
     String::new()
 }
 
-/// `sameAs(shown)`: the map on screen was made from what the form holds.
 fn made_shows_form(s: &PreviewState) -> bool {
     s.made.as_ref().is_some_and(|m| m.same_as(&s.seed, s.samples, DETAIL_BLOCKS[s.detail], &s.values))
 }
 
-/// The room Generate's split action takes: its word "Generate preview", the padding on each side, and the chevron part.
 const GENERATE_PART_W: f32 = 178.0;
-/// The same while the run's word, "Generating…", is the shorter.
 const RUNNING_PART_W: f32 = 142.0;
 
-/// `#run` (line 192): a hairline, the status, what Apply has to say, and the two split actions side by side, Generate and
-/// Apply: the word of each acts, its chevron opens its choices above the row.
 fn run_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds) {
     crate::apply_ui::forget(ids);
     let style = Style { column: true, margin: Margin { top: Side::Auto, ..Margin::default() }, shrink: 0.0, ..Style::default() };
     ids.run = ui.node("run", style, |ui| {
-        // The hairline parts the settings list from the words under it: with no word, only the list's own fade ends it.
         ids.status_text = status_words(s);
         if !ids.status_text.is_empty() || crate::apply_ui::has_words(&s.places, &s.values, &s.apply, s.folder_refused) {
             ui.rule(Rule::Section, Edges::default());
         }
         let inner = Style { column: true, pad: Edges::new(mere_ui::tokens::GAP_WIDE, 0.0, 0.0, 0.0), gap: Vec2::new(0.0, mere_ui::tokens::GAP), ..Style::default() };
         ui.node("runBody", inner, |ui| {
-            // `#status:empty { display: none }`: nothing to say, no box.
             if !ids.status_text.is_empty() {
                 let tone = if s.follow.is_none() && !s.trouble.is_empty() { Tone::Warn } else { Tone::Muted };
                 let words = ids.status_text.clone();
@@ -1064,12 +846,7 @@ fn run_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds) {
             }
             let same = made_shows_form(s);
             let busy = s.follow.as_ref().map(|f| (f.ask.same_as(&s.seed, s.samples, DETAIL_BLOCKS[s.detail], &s.values), f.share(), f.stopping));
-            // Above the row, only what Apply has something to say about.
             crate::apply_ui::apply_words(ui, &s.places, &s.values, &s.apply, s.folder_refused, ids);
-            // Two parts side by side. Generate's has the room its whole word wants (whole pixels: a fractional width
-            // would smear the 1 px line of its split), Apply's takes what is left (the stop square, while it is there,
-            // takes its own room).
-            // Both lists take the whole row, as the last frame laid it out.
             let row = ui.rect(ui.peek_key("go"));
             let generate_part = Style { basis: Dim::Px(if busy.is_some_and(|b| b.0) { RUNNING_PART_W } else { GENERATE_PART_W }), grow: 0.0, min_w: Dim::Px(0.0), ..Style::default() };
             let apply_part = Style { grow: 1.0, basis: Dim::Px(0.0), min_w: Dim::Px(0.0), ..Style::default() };
@@ -1092,11 +869,6 @@ fn run_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds) {
     });
 }
 
-/// Generate as a split action: its word starts the run at the detail chosen, and its chevron opens the details (64, 32,
-/// 16 blocks, the chosen one marked, each with the wait this machine took for it). While a run is under way the word
-/// says so. The word is disabled when the map already shows these settings (line 467), or the run under way is this
-/// one; a setting moved during a run starts the new run in its place (lines 789-798). The shell only records the
-/// press: the application acts on it.
 fn generate_split(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, same: bool, busy: Option<(bool, f32, bool)>, row: Option<mere_math::Rect>) {
     let (word, look, stopping) = match busy {
         Some((true, share, stopping)) => (text::GENERATING, ActionLook::Running { share }, stopping),
@@ -1111,9 +883,7 @@ fn generate_split(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, same: b
     let r = ui.split_action("generate", word, look, &mut open, opts, |ui| {
         ui.group("details", |ui| {
             for (i, name) in text::DETAILS.iter().enumerate() {
-                // The wait this machine took for this detail on this area, under its name (showDetails, 819-830).
                 let wait = s.pace.about(s.samples, DETAIL_BLOCKS[i]).map(duration).unwrap_or_default();
-                // The sixteen-block map of a wide area is out of reach (line 823).
                 let disabled = DETAIL_BLOCKS[i] == 16 && s.samples > AREA_FINE_MAX;
                 let row = ImmediateRow { label: name, detail: &wait, detail_tail: "", selected: i == s.detail, disabled };
                 let o = ui.immediate_row(&format!("d{i}"), row);
@@ -1138,37 +908,29 @@ fn generate_split(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, same: b
     }
 }
 
-/// The middle column: the stage holds the map's square and the strip under it (line 226).
 fn middle_column(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme, frame_size: (f32, f32), column_w: f32, world: Option<&World>, shown: Option<&Shown>) {
-    // The square's side in the 2D and 3D views; the section's frame is the column's width by the height left.
     let (side, frame_h) = frame_size;
     let stage = Style { align_items: Align::Center, ..Style { column: true, ..fills() } };
     ids.stage = ui.node("stage", stage, |ui| {
         let frame = Style { position: Position::Relative, w: Dim::Px(side), h: Dim::Px(frame_h), shrink: 0.0, ..Style::default() };
         ids.frame = ui.node("frame", frame, |ui| {
             let view = View::from_index(s.view);
-            // The note comes after the veil, which dims the content and not the note (line 238).
             let mut words = None;
-            // The run's own picture is on the stage: what it lacks yet comes at the end of the run.
             let drawn = s.follow.as_ref().map_or(Drawn::Nothing, |f| f.drawn);
             match (world, view) {
                 (None, _) => words = Some(text::NO_PREVIEW),
                 (Some(w), None) if drawn != Drawn::Nothing && w.section.is_none() => words = Some(text::SECTION_PENDING),
                 (Some(w), Some(View::Structures)) if drawn != Drawn::Nothing && w.structures.is_none() => words = Some(text::STRUCTURES_PENDING),
-                // The section (view 5): a world without one says so; one whose cut is not read yet shows nothing.
                 (Some(w), None) if w.section.is_none() => words = Some(text::NO_SECTION),
                 (Some(w), None) => {
                     if let Some(shown) = shown {
                         cut_frame(ui, s, ids, t, w, shown, (side, frame_h));
                     }
                 }
-                // Before the 3D view: a world without structures has nothing to drape (line 2521).
                 (Some(w), Some(View::Structures)) if w.structures.is_none() => words = Some(text::NO_STRUCTURES),
                 (Some(w), Some(_)) if s.in3d => ids.relief = relief_canvas(ui, s, side, w),
                 (Some(w), Some(view)) => ids.map = map_canvas(ui, s, t, side, w, view),
             }
-            // `#frame.busy` (line 238): while a run is under way the map, the 3D view and the cut are at opacity
-            // 0.3, which over the ground is the ground at 0.7 laid over them. The run's first sketch lifts it (line 2624).
             if s.follow.is_some() && drawn == Drawn::Nothing {
                 let inset = Insets { left: Dim::Px(0.0), right: Dim::Px(0.0), top: Dim::Px(0.0), bottom: Dim::Px(0.0) };
                 ui.fill(Style { position: Position::Absolute, inset, ..Style::default() }, t.ground.with_alpha(0.7));
@@ -1177,8 +939,6 @@ fn middle_column(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Them
                 note(ui, words);
                 ids.note_text = words.to_string();
             }
-            // `#under` (line 260): 10 px below the map, as wide as it. With the panels stacked the square is small and
-            // the column wide: the strip is then as wide as the column, so that its text has room on the one line.
             let under_w = if ids.plan.stacked { column_w.max(side) } else { side };
             let out = Dim::Px((side - under_w) / 2.0);
             let under = Style {
@@ -1190,12 +950,8 @@ fn middle_column(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Them
             };
             let probe_text = if view.is_none() { cut_probe_text(ui, s, ids, world, shown) } else { probe_text(ui, s, ids, side, world) };
             ids.probe_text = probe_text.clone();
-            // "Another cut" is there in the section view only, when there is a section (line 2527).
             let cuts = if view.is_none() { world.and_then(|w| w.section.as_ref()).map_or(0, |sec| sec.cuts.len()) } else { 0 };
             ids.under = ui.node("under", under, |ui| {
-                // The 3D view's levels are in this row, between the text and Export. Where the strip is too narrow for
-                // the three on one line, the text takes the first line whole and the levels go under it at the left,
-                // Export staying at the right.
                 let levels = ids.relief != Id::ROOT;
                 let split = levels && under_w < LEVELS_BESIDE_FROM;
                 let row = Style { wrap: split, gap: Vec2::new(18.0, 6.0), align_items: Align::Baseline, ..Style::default() };
@@ -1213,7 +969,6 @@ fn middle_column(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Them
                     }
                     if levels {
 
-                        // Split, they take the line's spare room, which keeps Export at the right.
                         let style = Style { grow: if split { 1.0 } else { 0.0 }, ..choice_style() };
                         ui.node("levels", style, |ui| {
                             for level in Level::ALL {
@@ -1241,15 +996,9 @@ fn middle_column(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Them
     });
 }
 
-/// The strip's width from which the text, the 3D levels and Export share one line: the levels and Export take 283,
-/// which leaves the text some 140.
 const LEVELS_BESIDE_FROM: f32 = 440.0;
-/// The strip's width from which the levels are written in full: under it the short words keep them on one line with Export.
 const LEVELS_LONG_FROM: f32 = 300.0;
 
-/// `#steps` (lines 263-273, 2563-2581, 2800-2813): a run's steps under a hairline that fills as the wait goes, or the
-/// notice of where an export went. While a run is followed they are read from it; after it, from the state.
-/// `width` is the frame's: `#under` is as wide.
 fn steps_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme, width: f32) {
     let shown = match &s.follow {
         Some(f) => Steps::Run { done: f.done.clone(), now: f.current(), share: f.share() },
@@ -1262,7 +1011,6 @@ fn steps_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme,
         Steps::Empty => {}
         Steps::Run { done, now, share } => {
             let (line, text_colour, share) = (t.line, t.text, *share);
-            // `.bar` (line 268): a 1 px hairline of `--line`, filled from the left with `--text`.
             ids.steps_bar = ui
                 .canvas("bar", Style { h: Dim::Px(1.0), shrink: 0.0, ..Style::default() }, |_, _| {
                     vec![
@@ -1271,8 +1019,6 @@ fn steps_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme,
                     ]
                 })
                 .id;
-            // `.line` (line 269): one line, cut at the edge; the names of the done steps shorten first (`.step`,
-            // 270-273), their seconds and the step under way stay whole.
             let row = Style { gap: Vec2::new(14.0, 0.0), min_w: Dim::Px(0.0), overflow: mere_layout::Overflow::Hidden, ..Style::default() };
             ui.node("line", row, |ui| {
                 for (i, (label, seconds)) in done.iter().enumerate() {
@@ -1295,8 +1041,6 @@ fn steps_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme,
             });
         }
         Steps::Saved { folder } => {
-            // `.saved` (lines 277-281): the path takes a whole line, then the two links, wrapping. The path is one
-            // flowing run: the label with its 6 px, then the folder wrapped on from it, back to the left edge.
             let notice = Style { wrap: true, align_items: Align::Baseline, gap: Vec2::new(16.0, 2.0), ..Style::default() };
             ids.saved = ui.node("saved", notice, |ui| {
                 let path = Style { basis: Dim::Pct(100.0), column: true, min_w: Dim::Px(0.0), ..Style::default() };
@@ -1316,11 +1060,6 @@ fn steps_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme,
     });
 }
 
-/// The section in the frame (`#cut`, lines 284-291 and 2205-2332): over the whole frame a column of the strip
-/// (the whole cut drawn small, with the frame of the part looked at), its note, and the cut at true scale. The
-/// pictures are uploaded by the app (`cut::nav_image`, `cut::sheet`); here they are placed. The cut view's box is
-/// arithmetic before layout, as `side` is, because the look is settled against it before anything reads the look:
-/// the frame less the strip (56), the note (its wrapped lines of 18 px and 8 px under) and two gaps of 8.
 fn cut_frame(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme, world: &World, shown: &Shown, size: (f32, f32)) {
     let section = world.section.as_ref().expect("a cut is shown only for a world with a section");
     let (w, h) = size;
@@ -1344,13 +1083,11 @@ fn cut_frame(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme, w
         ..Style::default()
     };
     ids.cut = ui.node("cut", column, |ui| {
-        // `#nav` (line 285): 56 px with a hairline under it; its canvas shows in the 55 px above the hairline.
         let nav_style = Style { h: Dim::Px(NAV_H), shrink: 0.0, ..Style::default() };
         ids.nav = ui
             .canvas("nav", nav_style, |ui, resp| {
                 if let Some(rect) = resp.rect {
                     let pointer = ui.pointer();
-                    // A click brings the window there; a press on the frame (3 px of grace) carries it along (2319-2332).
                     if let (true, Some(p)) = (resp.pressed, pointer) {
                         let x = (p.x - rect.x) as f64;
                         let frame = cut::nav_frame(s.cut_look, bw, bh, length, ground, section, range, bw).rect();
@@ -1367,28 +1104,23 @@ fn cut_frame(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme, w
                     }
                 }
                 let frame = cut::nav_frame(s.cut_look, bw, bh, length, ground, section, range, bw).rect();
-                // `#nav` is a pointer, its frame a hand that grabs, and both grab while carried (lines 285, 288, 2329).
                 if resp.hovered || resp.held {
                     let on_frame = resp.rect.zip(ui.pointer()).is_some_and(|(r, p)| frame.contains(Vec2::new(p.x - r.x, p.y - r.y)));
                     ui.want_cursor(if s.nav_carry.is_some() || on_frame { Cursor::Grab } else { Cursor::Hand });
                 }
                 vec![
                     Cmd::Image { image: NAV_IMAGE, rect: Rect::new(0.0, 0.0, w, NAV_H - 1.0) },
-                    // `outline: 1px solid var(--text)` inside the frame's box.
                     Cmd::Frame { rect: frame, width_px: 1.0, color: text_colour },
                     Cmd::Fill { rect: Rect::new(0.0, NAV_H - 1.0, w, 1.0), color: line },
                 ]
             })
             .id;
-        // `#navNote` (line 289): 12 px muted, 8 px under it.
         let note_style = Style { shrink: 0.0, margin: Margin { bottom: Side::Px(8.0), ..Margin::default() }, ..Style::default() };
         ids.nav_note = ui.node("navNote", note_style, |ui| ui.paragraph(&note_text, muted));
-        // `#cutView` (line 290): takes what is left; its canvas shows in the 1 px less above the hairline.
         let view_style = Style { grow: 1.0, basis: Dim::Px(0.0), min_h: Dim::Px(0.0), ..Style::default() };
         ids.cut_view = ui
             .canvas("cutView", view_style, |ui, resp| {
                 if let Some(rect) = resp.rect {
-                    // The wheel comes closer to the point under it (2467-2474).
                     if let Some((notches, p)) = ui.take_wheel(resp.id) {
                         let at = ((p.x - rect.x) as f64, (p.y - rect.y) as f64);
                         s.cut_look = cut::wheel(s.cut_look, at, notches, bw, bh, ground, length);
@@ -1397,7 +1129,6 @@ fn cut_frame(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme, w
                     if let (true, Some(p)) = (resp.pressed, pointer) {
                         s.cut_carry = Some((p, s.cut_look));
                     }
-                    // Read until the press is over, not only while held, so the last movement before the release counts.
                     if let (Some((from, start)), Some(p)) = (s.cut_carry, pointer) {
                         s.cut_look = cut::dragged(start, (p.x - from.x) as f64, (p.y - from.y) as f64, bw, bh, ground, length);
                     }
@@ -1405,7 +1136,6 @@ fn cut_frame(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme, w
                         s.cut_carry = None;
                     }
                 }
-                // `cursor: crosshair` (line 290); the page sets no other while the cut is carried.
                 if resp.hovered || resp.held {
                     ui.want_cursor(Cursor::Crosshair);
                 }
@@ -1421,9 +1151,6 @@ fn cut_frame(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme, w
     });
 }
 
-/// What `#probe` says in the section: the block under the pointer when it is over the cut, else the cut's line
-/// (`restCut`, 2455-2459). Nothing until a cut is shown. While a drag is held the page freezes the line; here it
-/// follows the pointer: UNVERIFIED small difference.
 fn cut_probe_text(ui: &Ui, s: &PreviewState, ids: &ShellIds, world: Option<&World>, shown: Option<&Shown>) -> String {
     let (Some(w), Some(shown)) = (world, shown) else { return String::new() };
     let Some(section) = w.section.as_ref() else { return String::new() };
@@ -1436,9 +1163,6 @@ fn cut_probe_text(ui: &Ui, s: &PreviewState, ids: &ShellIds, world: Option<&Worl
     cut::probe(w, shown, s.cut_look, ((p.x - rect.x) as f64, (p.y - rect.y) as f64)).unwrap_or_else(rest)
 }
 
-/// `#note` (line 257): over the whole frame, its words centred in 40 px of padding, in the muted colour. The
-/// lines of a wrapped note are left-aligned in a block that is centred, not centred one by one: UNVERIFIED
-/// against the page, which centres each line.
 fn note(ui: &mut Ui, words: &str) {
     let style = Style {
         position: Position::Absolute,
@@ -1451,10 +1175,7 @@ fn note(ui: &mut Ui, words: &str) {
     ui.node("note", style, |ui| ui.paragraph(words, TextLook::body(Tone::Muted)));
 }
 
-/// What `#probe` says: the point or structure under the pointer when it is over the map, else the area
-/// (`restProbe`, 1761-1765, and the `mousemove` of 1828-1835). The pointer is judged against the last frame.
 fn probe_text(ui: &Ui, s: &PreviewState, ids: &ShellIds, side: f32, world: Option<&World>) -> String {
-    // The page leaves the line empty until a map exists (restProbe returns at `!world`).
     let Some(w) = world else { return String::new() };
     let map_shown = ids.map != Id::ROOT;
     let rest = || text::area_probe(&text::num(w.span()), &text::num(w.span() / 8.0), map_shown && tick_at(w, s.look, s.cut_at).is_some());
@@ -1478,14 +1199,11 @@ fn probe_text(ui: &Ui, s: &PreviewState, ids: &ShellIds, side: f32, world: Optio
     )
 }
 
-/// The 2D map: a canvas that takes the wheel, the carry and the click, and draws the picture, the marks, the
-/// grid, the cross and the ticks (`map::frame_cmds`). Returns its id.
 fn map_canvas(ui: &mut Ui, s: &mut PreviewState, t: &Theme, side: f32, world: &World, view: View) -> Id {
     let style = Style { w: Dim::Px(side), h: Dim::Px(side), shrink: 0.0, ..Style::default() };
     let (grid, muted) = (t.grid, t.muted);
     let resp = ui.canvas("map", style, |ui, resp| {
         if let Some(rect) = resp.rect {
-            // The wheel comes closer to the point under it (lines 1796-1803).
             if let Some((notches, p)) = ui.take_wheel(resp.id) {
                 s.look = s.look.wheel(Vec2::new((p.x - rect.x) / rect.w, (p.y - rect.y) / rect.h), notches);
             }
@@ -1495,11 +1213,8 @@ fn map_canvas(ui: &mut Ui, s: &mut PreviewState, t: &Theme, side: f32, world: &W
                     s.carry = Some(Carry { from, look: s.look, carried: false });
                 }
             }
-            // A press that travels carries the map. Read until the press is over, not only while held, so the
-            // last movement before the release is not lost.
             if let (Some(c), Some(p)) = (s.carry.as_mut(), pointer) {
                 let d = Vec2::new(p.x - c.from.x, p.y - c.from.y);
-                // A hand is never still: a few pixels are not yet a move.
                 if !c.carried && d.x.hypot(d.y) >= 4.0 {
                     c.carried = true;
                 }
@@ -1507,10 +1222,7 @@ fn map_canvas(ui: &mut Ui, s: &mut PreviewState, t: &Theme, side: f32, world: &W
                     s.look = Look::dragged(c.look, d, side);
                 }
             }
-            // A press that stays in place is the click that chooses (lines 1821-1827); the structures are
-            // chosen in the list only.
             if resp.clicked && view != View::Structures && s.carry.is_some_and(|c| !c.carried) {
-                // The row of the point under the click alone, not the whole map's.
                 let under = pointer.map(|p| point_under(world, s.look, side, Vec2::new(p.x - rect.x, p.y - rect.y)).2);
                 if let Some((at, ids)) = under.and_then(|i| row_at(world, view, i)) {
                     let id = ids[at as usize].clone();
@@ -1520,7 +1232,6 @@ fn map_canvas(ui: &mut Ui, s: &mut PreviewState, t: &Theme, side: f32, world: &W
                     }
                 }
             }
-            // `cursor: crosshair`, and `grabbing` once the press has travelled (lines 233, 1813).
             if resp.hovered || resp.held {
                 let carried = s.carry.is_some_and(|c| c.carried) && resp.held;
                 ui.want_cursor(if carried { Cursor::Grab } else { Cursor::Crosshair });
@@ -1533,9 +1244,6 @@ fn map_canvas(ui: &mut Ui, s: &mut PreviewState, t: &Theme, side: f32, world: &W
     });
     resp.id
 }
-/// The 3D view: a canvas that takes the orbit's drag and wheel. It draws nothing itself, because the scene is a mesh
-/// the app draws into this rect before the interface list (the page's #relief, absolutely over the frame).
-/// Returns its id.
 fn relief_canvas(ui: &mut Ui, s: &mut PreviewState, side: f32, world: &World) -> Id {
     let style = Style { w: Dim::Px(side), h: Dim::Px(side), shrink: 0.0, ..Style::default() };
     let resp = ui.canvas("relief", style, |ui, resp| {
@@ -1548,10 +1256,7 @@ fn relief_canvas(ui: &mut Ui, s: &mut PreviewState, side: f32, world: &World) ->
             if resp.pressed {
                 s.turn_from = pointer;
             }
-            // Read until the press is over, not only while held, so the last movement before the release counts
-            // (as the map does). A drag that leaves the square keeps turning: OrbitControls captures the pointer.
             if let (Some(from), Some(p)) = (s.turn_from, pointer) {
-                // OrbitControls turns a full circle per clientHeight of its canvas: the square's side.
                 orbit.drag(p.x - from.x, p.y - from.y, rect.h);
                 s.turn_from = Some(p);
             }
@@ -1564,29 +1269,19 @@ fn relief_canvas(ui: &mut Ui, s: &mut PreviewState, side: f32, world: &World) ->
     resp.id
 }
 
-/// What a press in the list asks of the choice (applied once the list is built, so that the build only reads).
 enum Pick {
-    /// `choose(id)`: the id joins the choice or leaves it.
     Toggle(String),
-    /// A part's line: the choice becomes exactly these ids, or none when it already was (1703-1708).
     Part(Vec<String>),
-    /// `picked.clear()`.
     Clear,
 }
 
-/// The right column (lines 429-449): the figures and the history, then the list of what the view shows. In the
-/// section the figures are not built (line 2533: they would describe the map) and the list is the ores of the cut.
 fn right_column(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme, cols: &Columns, world: Option<&World>, shown: Option<&Shown>, stacked: bool) {
     let cut = s.view == crate::paint::SECTION;
-    // The history's plots are as wide as the panel; stacked, the panel's scrollbar keeps its gutter.
     let plot_w = ids.plan.widths[1] - if stacked { mere_ui::GUTTER } else { 0.0 };
     if !cut {
         figures_block(ui, s, ids, t, cols, world, plot_w, stacked);
     }
 
-    // `#listBlock.rule` (lines 295-296, 440): a hairline on top, 9 px of padding, a gap of 6. In the section
-    // the rule and the padding go (line 294). Stacked, the panel is one scroll and the block is as tall as its
-    // rows: it takes no free height.
     let block = if stacked { Style { column: true, shrink: 0.0, ..Style::default() } } else { Style { column: true, ..fills() } };
     ids.list_block = ui.node("listBlock", block, |ui| {
         if !cut {
@@ -1604,8 +1299,6 @@ fn right_column(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme
     });
 }
 
-/// A list's rows: in a scroll area of their own beside the stage, or, stacked, as plain content of the panel's one
-/// scroll area. Returns the box's id and whether it scrolls.
 fn list_area(ui: &mut Ui, stacked: bool, y: &mut f32, body: impl FnOnce(&mut Ui)) -> (Id, bool) {
     if stacked {
         (ui.node("list", Style { column: true, shrink: 0.0, ..Style::default() }, body), false)
@@ -1614,11 +1307,9 @@ fn list_area(ui: &mut Ui, stacked: bool, y: &mut f32, body: impl FnOnce(&mut Ui)
     }
 }
 
-/// The section's list: its ores, with what the cut played of each (lines 2370-2385).
 fn ore_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Option<&World>, shown: Option<&Shown>, stacked: bool) {
     let title = text::ORE_LIST[0].to_uppercase();
     let section = world.and_then(|w| w.section.as_ref());
-    // Names and figures of the ore rows, in `ORE_KINDS` order; empty without a cut.
     let figures: Vec<(usize, String, String, String)> = match shown {
         Some(shown) => (0..ORE_KINDS.len())
             .filter_map(|k| {
@@ -1633,7 +1324,6 @@ fn ore_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Option
         ui.node("title", Style { pad: Edges::new(0.0, 0.0, 2.0, 0.0), ..Style::default() }, |ui| {
             ui.text(&title, TextLook::heading());
         });
-        // `#pick` (line 341): two lines of the small size at most.
         let pick = Style { h: Dim::Px(34.0), overflow: mere_layout::Overflow::Hidden, ..Style::default() };
         let words = match (shown, section) {
             (Some(_), Some(sec)) if sec.unplayed() > 0 => text::ore_unplayed(sec.unplayed()),
@@ -1643,7 +1333,6 @@ fn ore_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Option
         ids.pick = ui.node("pick", pick, |ui| ui.paragraph(&words, TextLook::small(Tone::Muted)));
     });
     ids.list_title = title;
-    // Line 2370-2372: the legend names the columns; a list without a cut has no legend.
     if shown.is_some() {
         let head = ui.list_head("legend", text::ORE_LIST[1], text::ORE_COLUMNS[0], text::ORE_COLUMNS[1]);
         let hint = text::ore_columns_hint(&text::num(shown.map_or(0, |s| s.play.counted) as f64));
@@ -1658,7 +1347,6 @@ fn ore_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Option
             let r = ui.list_row(&format!("ore{k}"), &row, opts);
             ui.title(r.id, &text::ore_from(from));
             ids.ores.push(r.id);
-            // A click picks the ore, or lets it go (2385).
             if r.clicked && !s.chosen_ores.remove(name) {
                 s.chosen_ores.insert(name.to_string());
             }
@@ -1670,13 +1358,10 @@ fn ore_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Option
     }
 }
 
-/// The list beside the map in the six map views (`showList` and `showChoice`, lines 1639-1758): its title, the
-/// filter, what the choice weighs, the legend and the rows.
 fn view_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Option<&World>, stacked: bool) {
     let view = View::from_index(s.view).expect("the map views are 0 to 5");
     let counted = view == View::Structures;
     let list: Option<&List> = world.and_then(|w| w.measured.lists[view.index()].as_ref());
-    // Before any list was shown the page's markup holds the filter and the legend with no column name.
     let fresh = world.is_none();
     let title = if fresh { String::new() } else { text::LISTS[view.index()][0].to_uppercase() };
     let column_word = if fresh { "" } else { text::LISTS[view.index()][1] };
@@ -1686,12 +1371,10 @@ fn view_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Optio
     let chosen: BTreeSet<String> = s.chosen[view.index()].clone();
     let small = TextLook::small(Tone::Muted);
 
-    // Rows with something in them: biomes by share, structures by count, bands in their own order, lowest first.
     let mut order: Vec<usize> = list.map_or(Vec::new(), |l| (0..l.ids.len()).filter(|&i| l.cells[i] != 0.0 && !l.cells[i].is_nan()).collect());
     if let (Some(l), true) = (list, view == View::Biomes || counted) {
         order.sort_by(|&a, &b| l.cells[b].partial_cmp(&l.cells[a]).unwrap_or(std::cmp::Ordering::Equal));
     }
-    // What the choice weighs: its rows in list order, those the area has.
     let lit: Vec<usize> = list.map_or(Vec::new(), |l| (0..l.ids.len()).filter(|&i| chosen.contains(&l.ids[i]) && l.cells[i] != 0.0 && !l.cells[i].is_nan()).collect());
     let mut presses: Vec<Pick> = Vec::new();
 
@@ -1701,13 +1384,11 @@ fn view_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Optio
             ui.text(&title, TextLook::heading());
         });
         if filter_shown {
-            // `#filter { margin: 4px 0 6px }` (line 339).
             ui.node("filterBox", Style { column: true, pad: Edges::new(4.0, 0.0, 6.0, 0.0), ..Style::default() }, |ui| {
                 let opts = FieldOpts { look: FieldLook::Text, placeholder: text::FILTER, max_chars: 200, width: Dim::Pct(100.0), focus: false, ..FieldOpts::default() };
                 ids.filter = ui.text_field("filter", &mut s.filter, opts).resp.id;
             });
         }
-        // `#pick` (line 341): two lines whatever it says, so the first choice does not move the rows under the pointer.
         let line = Style { h: Dim::Px(34.0), overflow: mere_layout::Overflow::Hidden, ..Style::default() };
         let Some(l) = list else {
             ids.pick = ui.node("pick", line, |_| {});
@@ -1719,7 +1400,6 @@ fn view_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Optio
             ids.pick = ui.node("pick", line, |ui| ui.paragraph(hint, small));
             return;
         }
-        // Up to three, the choice is named, since its rows may be far apart in the list. A name takes its row out.
         let row = Style { wrap: true, align_items: Align::Baseline, ..line };
         let cells: f64 = lit.iter().map(|&i| l.cells[i]).sum();
         ids.pick = ui.node("pick", row, |ui| {
@@ -1749,7 +1429,6 @@ fn view_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Optio
             };
             ui.text(&tail, small);
             said.push_str(&tail);
-            // `#pick button.none { margin-left: 8px }`.
             ui.node("gap", Style { w: Dim::Px(mere_ui::tokens::GAP), shrink: 0.0, ..Style::default() }, |_| {});
             let none = if counted { text::PICK_NONE_MARKS } else { text::PICK_NONE };
             let r = ui.action("none", none, ActionLook::PickNone);
@@ -1765,13 +1444,11 @@ fn view_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Optio
     if legend_shown {
         let (width, share) = if counted { (text::COL_SPACING, text::COL_COUNT) } else { (text::COL_WIDTH, text::COL_SHARE) };
         let head = ui.list_head("legend", column_word, width, share);
-        // Only the spacing column of the structures says what it is (line 1643).
         if counted {
             ui.title(head[0], text::COL_SPACING_HINT);
         }
     }
 
-    // The filter reads the id too, so the name of a mod finds its biomes. A chosen row stays in sight.
     let visible = |id: &str| chosen.contains(id) || asked.is_empty() || id.replace('_', " ").contains(&asked);
     let (list_box, scrolls) = list_area(ui, stacked, &mut s.list_y, |ui| {
         let Some(l) = list else { return };
@@ -1783,7 +1460,6 @@ fn view_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Optio
             let item = ListRow { swatch: rgb(l.colours[i]), name: &l.names[i], width: &width, share: &share };
             let opts = RowOpts { pressed: chosen.contains(&l.ids[i]), choosing, mark: counted, ..RowOpts::default() };
             let r = ui.list_row(&format!("row{i}"), &item, opts);
-            // The biomes and the structures are named by their id on hover (line 1660).
             if view == View::Biomes || counted {
                 ui.title(r.id, &l.ids[i]);
             }
@@ -1797,8 +1473,6 @@ fn view_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Optio
             for &i in order.iter().filter(|&&i| visible(&l.ids[i])) {
                 row(ui, i, ids, &mut presses);
             }
-            // After the biomes of the area, those it does not hold: named, since a count alone does not say which.
-            // They are not rows to choose: there is nothing of them to show on the map.
             let absent: Vec<&String> = world.filter(|_| view == View::Biomes).map_or(Vec::new(), |w| w.absent.iter().filter(|id| visible(id)).collect());
             if !absent.is_empty() {
                 let count = text::num(world.map_or(0, |w| w.absent.len()) as f64);
@@ -1817,8 +1491,6 @@ fn view_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Optio
             }
             return;
         }
-        // The structures come in two parts, what is built on the surface and what is built under the ground, each
-        // under a quiet line of its own that shows the whole part alone.
         let under = world.and_then(|w| w.structures.as_ref()).map(|st| st.under.clone()).unwrap_or_default();
         let mut parts_made = 0;
         for part in [false, true] {
@@ -1872,14 +1544,11 @@ fn view_list(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, world: Optio
     }
 }
 
-/// `#figuresBlock` (lines 430-439): the figures of the map and the history.
 fn figures_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Theme, cols: &Columns, world: Option<&World>, plot_w: f32, stacked: bool) {
     let body = TextLook::body(Tone::Text);
     let muted = TextLook::body(Tone::Muted);
-    // It keeps its height whatever the room: stacked, the panel is a scroll area and what does not fit scrolls.
     ui.node("figuresBlock", Style { shrink: 0.0, ..column() }, |ui| {
         let r = ui.fold_with("figures", text::FIGURES, &mut s.figures_open, mere_ui::FoldOpts { bare: stacked, ..Default::default() }, |ui| {
-            // Line 297: name, value and change; the rule before "Sea" spans all three.
             let grid = Style {
                 display: Display::Grid,
                 cols: Tracks::new(&[Track::MinMaxFr0(1.0), Track::Auto, Track::Auto]),
@@ -1889,7 +1558,6 @@ fn figures_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Them
             };
             let cells = world.map_or(Vec::new(), |w| figure_cells(&w.measured.figures, s.before.as_deref()));
             ids.figures_text = cells.iter().map(|c| c.text.clone()).collect();
-            // Which figure the cells are at (a name starts one), and the last name's id, for the titles.
             let (mut at, mut name_id) = (usize::MAX, Id::ROOT);
             ids.figures_grid = ui.node("grid", grid, |ui| {
                 for (n, cell) in cells.iter().enumerate() {
@@ -1898,7 +1566,6 @@ fn figures_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Them
                         CellKind::Blank => {
                             ui.text("", muted);
                         }
-                        // Line 300.
                         CellKind::Head => {
                             ui.node(&key, Style { justify: Justify::End, ..Style::default() }, |ui| ui.text(&cell.text, TextLook::small(Tone::Muted)));
                         }
@@ -1906,14 +1573,11 @@ fn figures_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Them
                             let span = Style { col_span_all: true, column: true, pad: Edges::vh(mere_ui::tokens::GAP_TIGHT, 0.0), ..Style::default() };
                             ui.node(&key, span, |ui| ui.rule(Rule::Separator, Edges::default()));
                         }
-                        // Line 299: a name is read whole, so it may take a second line.
                         CellKind::Name => {
                             name_id = ui.node(&key, Style { min_w: Dim::Px(0.0), ..Style::default() }, |ui| ui.paragraph(&cell.text, body));
                             at = at.wrapping_add(1);
-                            // The definition is shown on hover (line 1527).
                             ui.title(name_id, text::FIGURE_DEFS[at]);
                         }
-                        // Lines 301-303: the three figures of the goal are larger and semibold.
                         CellKind::Value { goal, muted: grey } => {
                             let tone = if grey { Tone::Muted } else { Tone::Text };
                             let look = if goal { TextLook { size: cols.goal, line: cols.goal * 1.5, weight: Weight::SemiBold, tone, ..body } } else { TextLook { tone, ..body } };
@@ -1921,17 +1585,14 @@ fn figures_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Them
                             if goal {
                                 ids.goal_values.push(v);
                             }
-                            // A figure the detail cannot give says why, on its name and its value (line 1533).
                             if grey {
                                 ui.title(name_id, text::NEEDS_FULL);
                                 ui.title(v, text::NEEDS_FULL);
                             }
                         }
-                        // Lines 304-306: what moved reads as strongly as the value on the figures of the goal.
                         CellKind::Before { goal } => {
                             let look = TextLook { tone: if goal { Tone::Text } else { Tone::Muted }, ..body };
                             let v = ui.node(&key, Style { min_w: Dim::Px(panels::FIG_CHANGE), justify: Justify::End, ..Style::default() }, |ui| ui.text(&cell.text, look));
-                            // What the figure was in the run before (line 1530).
                             if let (false, Some(b)) = (cell.text.is_empty(), s.before.as_deref()) {
                                 let k = figures::KEYS[at];
                                 let was = if k == "count" { format!("{}", b.count) } else { b.get(k).map_or(String::new(), |v| figures::format_value(b, k, v)) };
@@ -1943,22 +1604,17 @@ fn figures_block(ui: &mut Ui, s: &mut PreviewState, ids: &mut ShellIds, t: &Them
             });
         });
         ids.figures_head = r.id;
-        // Closed at the start (the page's `data-closed`): the body is drawn to its width, so it is built when open.
         let r = ui.fold("history", text::HISTORY, &mut s.history_open, |ui| history_body(ui, s.history.as_slice(), ids, t, plot_w, world, s.made.as_ref()));
         ids.history_head = r.id;
     });
 }
 
-/// `#history` (lines 1569-1637): one small line per figure, oldest run left, and under them what the run pointed at
-/// changed. The page only draws with a map on screen.
 fn history_body(ui: &mut Ui, history: &[Entry], ids: &mut ShellIds, t: &Theme, plot_w: f32, world: Option<&World>, made: Option<&Ask>) {
     let (Some(world), Some(made)) = (world, made) else { return };
     let f = &world.measured.figures;
     let runs = here(history, &made.seed, f.span, f.step);
     let len = runs.len();
     ids.history_body = ui.hover_area("history", Style { column: true, gap: Vec2::new(0.0, mere_ui::tokens::GAP), ..Style::default() }, |ui, at| {
-        // The pointer picks the nearest run, across every line at once (line 1630).
-        // `#history { cursor: crosshair }` (line 310).
         if at.is_some() {
             ui.want_cursor(Cursor::Crosshair);
         }
@@ -1966,7 +1622,6 @@ fn history_body(ui: &mut Ui, history: &[Entry], ids: &mut ShellIds, t: &Theme, p
         let trend = trend(&runs, pointed, plot_w as f64);
         for (n, row) in trend.rows.iter().enumerate() {
             let p = |x: f64, y: f64| Vec2::new(x as f32, y as f32);
-            // Lines 314-316: the mark of the run pointed at, the line, and the dot on it.
             let mut plot = vec![Cmd::Polyline { points: vec![p(row.now_x, 0.0), p(row.now_x, PLOT_H)], width: 1.0, color: t.muted }];
             for line in &row.lines {
                 plot.push(Cmd::Polyline { points: line.iter().map(|&(x, y)| p(x, y)).collect(), width: 1.5, color: t.text });
@@ -1977,20 +1632,15 @@ fn history_body(ui: &mut Ui, history: &[Entry], ids: &mut ShellIds, t: &Theme, p
             }
             ids.trends.push(ui.trend_row(&format!("trend{n}"), row.name, &row.value, plot));
         }
-        // Line 317.
         ui.node("probe", Style { min_h: Dim::Px(32.0), ..Style::default() }, |ui| ui.paragraph(&trend.probe, TextLook::small(Tone::Muted)));
         ids.history_probe = trend.probe;
     });
 }
 
-/// The shell as a picture of the page with no preview: builds until the scrollbar's gutter has settled (it comes
-/// one frame late), at most three times, and returns the last draw list with the `Ui` (for the rects) and the ids.
 pub fn picture(theme: Theme, size: Vec2) -> (DrawList, Ui, ShellIds) {
     picture_with(theme, size, None, PreviewState::default())
 }
 
-/// A picture of the shell with a Home given by the host, not raised to the window's minimum: for pictures of Home
-/// below it, which no window shows. Builds until the gutter has settled, as `picture_with` does.
 pub fn picture_with_home(theme: Theme, size: Vec2, world: Option<&World>, state: PreviewState, home: &mut dyn Home) -> (DrawList, Ui, ShellIds) {
     let mut ui = Ui::new(theme);
     let mut s = state;
@@ -2009,7 +1659,6 @@ pub fn picture_with_home(theme: Theme, size: Vec2, world: Option<&World>, state:
     (list, ui, ids)
 }
 
-/// The same with a preview on the map and a state of the caller's.
 pub fn picture_with(theme: Theme, size: Vec2, world: Option<&World>, state: PreviewState) -> (DrawList, Ui, ShellIds) {
     let mut ui = Ui::new(theme);
     let mut s = state;
@@ -2031,8 +1680,6 @@ pub fn picture_with(theme: Theme, size: Vec2, world: Option<&World>, state: Prev
 mod tests {
     use super::*;
 
-    /// The application compares the state with a copy of it at each build pass: the copy shares the history, the
-    /// figures before and the pace, which only the application changes, rather than duplicating them.
     #[test]
     fn a_copy_of_the_state_shares_what_only_the_application_changes() {
         let s = PreviewState { before: Some(Arc::new(Figures::default())), ..PreviewState::default() };

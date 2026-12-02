@@ -1,7 +1,3 @@
-//! What the settings say about the pack: a field that differs from the pack's value has that value beside it, a
-//! group that differs has an arrow in its title that puts it back, and beside Apply two choices put everything back,
-//! to the pack's values or to Tectonic's own, each pressed while the form is there. Built as the application builds
-//! it, with events fed to the `Ui` between frames.
 
 use mere_app::{Button, Event, Gfx};
 use mere_draw::{Cmd, DrawList};
@@ -60,7 +56,6 @@ impl Rig {
         self.frame();
     }
 
-    /// The texts drawn inside `r`, in drawing order.
     fn texts_in(&self, r: Rect) -> Vec<String> {
         self.list.cmds.iter().filter_map(|c| match c {
             Cmd::Text { at, text, .. } if r.contains(*at) => Some(text.clone()),
@@ -87,9 +82,7 @@ fn p1_a_field_that_differs_from_the_pack_has_the_pack_s_value_beside_it() {
     for (i, id) in r.ids.pack_marks.iter().enumerate() {
         assert_eq!(*id != Id::ROOT, i == number || i == switch, "{}", SETTINGS[i].key);
     }
-    // The pack's value as its field would write it, between the label and the field, on the row.
     let (mark, row) = (r.rect(r.ids.pack_marks[number]), r.rect(r.ids.rows[number]));
-    // (Other texts may lie there too, cut away by a scroll area: the list of commands is not what is seen.)
     assert!(r.texts_in(mark).contains(&SETTINGS[number].pack.to_string()));
     assert!(mark.x >= row.x && mark.x + mark.w <= row.x + row.w && mark.y >= row.y && mark.y + mark.h <= row.y + row.h);
     assert!(r.texts_in(r.rect(r.ids.pack_marks[switch])).contains(&text::ON.to_string()), "a switch says on or off");
@@ -100,18 +93,15 @@ fn p2_a_group_that_differs_has_an_arrow_that_puts_it_back_alone() {
     let r = Rig::new(PreviewState::default());
     assert_eq!(r.ids.group_resets, [Id::ROOT; 5], "no arrow while every group is the pack's");
 
-    // One setting of the first group and one of the third.
     let mut r = Rig::new(with(&[("temperature_scale", 0.2), ("ocean_depth", -0.3)]));
     let (first, third) = (SETTINGS[index("temperature_scale")].group, SETTINGS[index("ocean_depth")].group);
     for g in 0..5 {
         assert_eq!(r.ids.group_resets[g] != Id::ROOT, g == first || g == third, "group {g}");
     }
-    // The arrow sits on its group's title line, at the right.
     let (arrow, head) = (r.rect(r.ids.group_resets[first]), r.rect(r.ids.group_heads[0]));
     assert!(arrow.y >= head.y && arrow.y + arrow.h <= head.y + head.h + 0.01, "on the title's line");
     assert!(arrow.x + arrow.w > head.x + head.w - 1.0, "at the right end");
 
-    // And it adds no height: the rows are where they are with no arrow.
     let plain = Rig::new(PreviewState::default());
     assert_eq!(r.rect(r.ids.rows[index("vertical_scale")]).y, plain.rect(plain.ids.rows[index("vertical_scale")]).y, "the arrow moves no row");
 
@@ -124,7 +114,6 @@ fn p2_a_group_that_differs_has_an_arrow_that_puts_it_back_alone() {
 
 #[test]
 fn p3_pack_and_original_put_everything_back_and_say_where_the_form_is() {
-    // The pack differs from Tectonic's own values, so only one of the two can be pressed.
     assert_ne!(pack_values(), original_values());
     let mut r = Rig::new(with(&[("vertical_scale", 2.0)]));
     assert_ne!(r.ids.original, Id::ROOT);
@@ -133,7 +122,6 @@ fn p3_pack_and_original_put_everything_back_and_say_where_the_form_is() {
     assert_eq!(r.s.baseline, pack_values(), "the pack's values did not move");
     assert_ne!(r.ids.pack_marks[index("vertical_scale")], Id::ROOT, "the fields now differ from the pack");
 
-    // The two are named on one line, the pack's first.
     let said = r.texts_in(r.rect(r.ids.profiles));
     let places: Vec<Option<usize>> = [text::BACK_TO, text::PACK, text::ORIGINAL].iter().map(|w| said.iter().position(|s| s == w)).collect();
     assert!(places.iter().all(Option::is_some) && places.windows(2).all(|p| p[0] < p[1]), "{said:?}");

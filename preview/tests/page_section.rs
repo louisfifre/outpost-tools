@@ -1,7 +1,3 @@
-//! The section against the page's own code. `tools/page_section.mjs` cuts the ore rules, `groundOf`, `orePlay`, the
-//! cut's look and its drawing and the strip out of preview.html and runs them with Node on the out folder; the port
-//! must give the same numbers and the same bytes. Skipped (with a line saying why) when Node, the page or the data
-//! is missing.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -21,7 +17,6 @@ fn data_dir() -> PathBuf {
 fn page() -> PathBuf {
     match std::env::var_os("WORLD_PREVIEW_HTML") {
         Some(page) => PathBuf::from(page),
-        // The world-preview repository beside this one, unless WORLD_PREVIEW_DIR names it.
         None => std::env::var_os("WORLD_PREVIEW_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../world-preview")))
@@ -30,7 +25,6 @@ fn page() -> PathBuf {
     }
 }
 
-/// Runs the script once for the whole file; None (and a line) when something is missing.
 fn fixture() -> Option<&'static (PathBuf, World, Json)> {
     static F: OnceLock<Option<(PathBuf, World, Json)>> = OnceLock::new();
     F.get_or_init(|| {

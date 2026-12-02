@@ -1,6 +1,3 @@
-//! The launcher's bar on the preview's own frame: its form at every width, where a press on the window goes, the
-//! window's requests, the tool switch, and its pixels at the scales a screen has. The pictures go to target/tmp;
-//! the ones worth keeping are copied to docs/shots.
 
 mod common;
 
@@ -24,7 +21,6 @@ fn load() -> Option<World> {
     Some(World::load(dir).expect("the data loads"))
 }
 
-/// The app and its offscreen renderer at a size in DIP and a scale, as the window would drive them.
 struct Rig {
     app: PreviewApp,
     r: Renderer,
@@ -36,7 +32,6 @@ struct Rig {
 
 impl Rig {
     fn new(world: Option<&World>, mut state: PreviewState, w: u32, h: u32, scale: f32, dark: bool) -> Rig {
-        // These tests switch tools to look at the state, not the slide: the slide has its own tests.
         state.reduce_motion = true;
         let theme = if dark { Theme::dark() } else { Theme::light() };
         let (pw, ph) = ((w as f32 * scale) as u32, (h as f32 * scale) as u32);
@@ -94,7 +89,6 @@ impl Rig {
         self.frame();
     }
 
-    /// The device pixel at (x, y) of the picture (physical coordinates).
     fn px(&self, rgba: &[u8], x: u32, y: u32) -> [u8; 3] {
         let pw = (self.w as f32 * self.scale) as usize;
         let i = (y as usize * pw + x as usize) * 4;
@@ -123,14 +117,8 @@ fn rect_of(ui: &Ui, id: Id) -> Rect {
     ui.rect(id).expect("built")
 }
 
-/// B1: the bar's parts keep their sizes. From the least width to 1920 the two panels' buttons, each tool, each tab and
-/// each window button are the same size; the tools are centred while the bar can centre them and sit left, after the
-/// settings button, when it cannot; the window's buttons end at the right edge; and nothing overlaps.
 #[test]
 fn b1_the_bar_keeps_its_form_at_every_width() {
-    // The buttons, the tools and the window's buttons never change size; a tab keeps its size too, but the bar may
-    // hold fewer of them at a narrow width (the rest are in "More", tests/bar_overflow.rs): the ones it holds are
-    // those of the full bar, less the ones in More.
     let sizes = |ids: &ShellIds, ui: &Ui| -> Vec<(f32, f32)> {
         let parts = [ids.toggles[0], ids.toggles[1], ids.tools[0], ids.tools[1], ids.ends[0], ids.ends[1], ids.ends[2]];
         parts.iter().map(|&p| (rect_of(ui, p).w, rect_of(ui, p).h)).collect()
@@ -165,7 +153,6 @@ fn b1_the_bar_keeps_its_form_at_every_width() {
         w += if w < 650.0 || w > 1900.0 { 1.0 } else { 7.0 };
     }
 }
-/// B2: what a press at a point does, at 1400 x 940.
 #[test]
 fn b2_hit_regions() {
     let Some(world) = load() else { return };
@@ -182,7 +169,6 @@ fn b2_hit_regions() {
         ((1392.0, 932.0), Edge::SE),
         ((1398.0, 1.0), Edge::NE),
         ((1.0, 938.0), Edge::SW),
-        // The grips lie over the close button's edge.
         ((1395.0, 20.0), Edge::E),
         ((1380.0, 2.0), Edge::N),
     ] {
@@ -205,7 +191,6 @@ fn b2_hit_regions() {
         let c = centre(rig.rect(b));
         assert_eq!(hit(&rig, c.x, c.y), Hit::Client, "button at {c:?}");
     }
-    // Maximised: no edge to pull, so the corner and the sides belong to what is under them.
     rig.app.event(Event::Window { maximized: true });
     rig.frame();
     assert_eq!(hit(&rig, 1.0, 1.0), Hit::Caption);
@@ -213,13 +198,11 @@ fn b2_hit_regions() {
     assert_eq!(hit(&rig, 1395.0, 20.0), Hit::Client);
 }
 
-/// B4: the window's buttons and its title.
 #[test]
 fn b4_the_buttons_and_the_title_are_requests() {
     let Some(world) = common::world() else { return };
     let root = common::root("bar_requests");
     let mut rig = Rig::new(Some(&world), PreviewState::for_world(Some(&world)), 1400, 940, 1.0, true);
-    // The first frame names the window.
     assert_eq!(rig.drain(), vec![WindowRequest::Title("Outpost Tools".into())]);
     assert_eq!(rig.drain(), vec![], "a request is taken once");
     let ids = rig.app.ids().clone();
@@ -227,14 +210,12 @@ fn b4_the_buttons_and_the_title_are_requests() {
         rig.click_on(ids.ends[i]);
         assert_eq!(rig.drain(), vec![want], "end button {i}");
     }
-    // Maximised, the middle button restores: a request all the same, and its icon and title change.
     rig.app.event(Event::Window { maximized: true });
     rig.frame();
     rig.click_on(ids.ends[1]);
     assert_eq!(rig.drain(), vec![WindowRequest::ToggleMaximize]);
     rig.app.event(Event::Window { maximized: false });
 
-    // A run under way: the preview tool carries a marker and the title says so, whichever tool is on.
     drop(rig);
     let mut state = PreviewState::for_world(Some(&world));
     state.detail = 2;
@@ -247,7 +228,6 @@ fn b4_the_buttons_and_the_title_are_requests() {
     app.event(Event::Resized { width_px: 1400, height_px: 940, scale: 1.0 });
     app.frame(&mut r, 0.0);
     while app.take_request().is_some() {}
-    // A changed setting enables Generate.
     app.state_mut().values[0] += 0.01;
     app.frame(&mut r, 0.0);
     let generate = app.ui().rect(app.ids().generate).unwrap();
@@ -263,7 +243,6 @@ fn b4_the_buttons_and_the_title_are_requests() {
         titles.push(q);
     }
     assert_eq!(titles, vec![WindowRequest::Title("Outpost Tools \u{b7} preview computing".into())]);
-    // Home on: the marker is still there, and it is the square on the preview tool.
     let home = app.ui().rect(app.ids().tools[0]).unwrap();
     let c = centre(home);
     app.event(Event::PointerMoved { pos: c });
@@ -279,18 +258,15 @@ fn b4_the_buttons_and_the_title_are_requests() {
         let i = (y as usize * 1400 + x as usize) * 4;
         [rgba[i], rgba[i + 1], rgba[i + 2]]
     };
-    // 5 x 5, on the icon's top right corner: 27 px in from the tool's left edge and 4 px down.
     let (mx, my) = (tool.x + 27.0, tool.y + 4.0);
     assert_eq!(at(mx + 2.0, my + 2.0), rgb(theme.text), "the marker, steady");
     assert_eq!(at(mx - 2.0, my + 2.0), rgb(theme.ground), "and nothing around it");
 }
 
-/// B5: switching tools changes what is on screen and nothing else.
 #[test]
 fn b5_the_tool_switch_keeps_the_previews_state() {
     let Some(world) = load() else { return };
     let mut rig = Rig::standard(&world);
-    // Something to keep: another view, a closer look, the 3D camera.
     let tabs = rig.app.ids().tabs.clone();
     rig.click_on(tabs[4]);
     rig.click_on(tabs[8]);
@@ -311,7 +287,6 @@ fn b5_the_tool_switch_keeps_the_previews_state() {
     assert_eq!(rig.rect(ids.home_body), Rect::new(28.0, BAR_H + CONTENT_TOP, 1400.0 - 56.0, 940.0 - BAR_H - CONTENT_TOP - 22.0));
     assert!(ids.tabs.is_empty(), "the preview's tabs are not built when its tool is closed");
     assert_eq!((ids.left, ids.middle, ids.right), (Id::ROOT, Id::ROOT, Id::ROOT), "the page's columns are not built");
-    // Home again does nothing.
     rig.click_on(home);
     assert_eq!(rig.app.state().mode, Mode::Home);
     rig.click_on(preview);
@@ -322,8 +297,6 @@ fn b5_the_tool_switch_keeps_the_previews_state() {
     assert!(after.preview_seen);
 }
 
-/// B6: the bar floats: no line under it, the gap under it is the page's ground; the crisp icons are exactly the
-/// ground or their colour; the tabs' frames are whole device pixels. At 1, 1.5 and 2.
 #[test]
 fn b6_the_bar_is_whole_device_pixels_at_every_scale() {
     let Some(world) = load() else { return };
@@ -334,22 +307,18 @@ fn b6_the_bar_is_whole_device_pixels_at_every_scale() {
         let (pw, ph) = ((1400.0 * scale) as u32, (940.0 * scale) as u32);
         let ids = rig.app.ids().clone();
 
-        // The bar floats. (a) No row of the top 60 DIP is one full-width line.
         let rows = (0..ph.min((60.0 * scale).ceil() as u32))
             .filter(|&y| (0..pw).all(|x| rig.px(&rgba, x, y) == rgb(t.line)))
             .collect::<Vec<_>>();
         assert!(rows.is_empty(), "scale {scale}: a full-width line at rows {rows:?}");
-        // (b) The bar's foot and the gap under it (39 to 50 DIP) are the page's ground over the whole width.
         for y in (39.0 * scale).ceil() as u32..(50.0 * scale).floor() as u32 {
             for x in 0..pw {
                 assert_eq!(rig.px(&rgba, x, y), rgb(t.ground), "scale {scale}: not the ground at ({x}, {y})");
             }
         }
 
-        // The icons: each is its colour or the ground, nothing between.
         for (what, id, side) in [("home", ids.tools[0], 36.0), ("minimise", ids.ends[0], ICON_SQUARE), ("maximise", ids.ends[1], ICON_SQUARE), ("close", ids.ends[2], ICON_SQUARE)] {
             let r = rig.rect(id);
-            // The home tool is its icon, TOOL_PAD_L in, and its name; the others are the icon alone.
             let c = if what == "home" { Vec2::new(r.x + TOOL_PAD_L + 8.0, r.y + r.h / 2.0) } else { centre(r) };
             let _ = side;
             let (x0, y0) = (((c.x - 8.0) * scale).floor() as u32, ((c.y - 8.0) * scale).floor() as u32);
@@ -365,8 +334,6 @@ fn b6_the_bar_is_whole_device_pixels_at_every_scale() {
             assert!(inked >= 8, "scale {scale}: the {what} icon is drawn ({inked} pixels)");
         }
 
-        // The panels' buttons are pressed (both panels are open): the icon is the ground on the text colour's fill, and
-        // each pixel of it is one or the other.
         for (what, id) in [("settings panel", ids.toggles[0]), ("figures panel", ids.toggles[1])] {
             let c = centre(rig.rect(id));
             let (x0, y0) = (((c.x - 8.0) * scale).floor() as u32, ((c.y - 8.0) * scale).floor() as u32);
@@ -382,10 +349,7 @@ fn b6_the_bar_is_whole_device_pixels_at_every_scale() {
             assert!(inked >= 8, "scale {scale}: the {what} icon is drawn ({inked} pixels)");
         }
 
-        // The tabs' frames: along the top edge of each, from just inside its corners, the pixels are exactly the
-        // frame's colour (a blurred line would have a mix).
         for (i, tab) in ids.tabs.iter().enumerate() {
-            // A greyed tab (the loaded world is a coarse one) is drawn faded: its frame is not the plain edge.
             if world.coarse() && matches!(i, 1 | 4 | 5) {
                 continue;
             }
@@ -396,7 +360,6 @@ fn b6_the_bar_is_whole_device_pixels_at_every_scale() {
             for x in x0..x1 {
                 assert_eq!(rig.px(&rgba, x, y), want, "scale {scale}: tab {i} top edge at ({x}, {y})");
             }
-            // Only the first tab of a group has a left edge nobody paints over (the others share it, the pressed one on top).
             if i != 0 && i != 6 {
                 continue;
             }
@@ -409,7 +372,6 @@ fn b6_the_bar_is_whole_device_pixels_at_every_scale() {
     }
 }
 
-/// The pictures of the bar: light, Home, maximised, the pointer over Close.
 #[test]
 fn bar_pictures() {
     let Some(world) = load() else { return };
@@ -433,7 +395,6 @@ fn bar_pictures() {
     rig.hover(Vec2::new(close.x + ICON_SQUARE / 2.0, close.y + 20.0));
     let rgba = rig.write("bar_hover_close.png");
     assert_eq!(rig.px(&rgba, (close.x + 3.0) as u32, (close.y + 3.0) as u32), [(palette::RED_600 >> 16) as u8, (palette::RED_600 >> 8) as u8, palette::RED_600 as u8], "Close is red under the pointer");
-    // Beside it the others stay quiet.
     let min = rig.rect(rig.app.ids().ends[0]);
     assert_eq!(rig.px(&rgba, (min.x + 3.0) as u32, (min.y + 3.0) as u32), rgb(rig.theme.ground));
 }
@@ -442,14 +403,11 @@ fn says(rig: &Rig, words: &str) -> bool {
     rig.app.list().cmds.iter().any(|c| matches!(c, mere_draw::Cmd::Text { text, .. } if text == words))
 }
 
-/// B3: the pointer's shape follows what is under it: a hand on a tab, the arrow on the bare shell, a crosshair on
-/// the map, and the sizing arrows only where the window's frame is (an edge of the bar).
 #[test]
 fn b3_the_cursor_follows_what_is_under_the_pointer() {
     use mere_app::Cursor;
     let Some(world) = load() else { return };
     let mut rig = Rig::standard(&world);
-    // Biomes: a greyed tab (the loaded world is a coarse one) asks for no hand.
     let tab = centre(rig.rect(rig.app.ids().tabs[0]));
     rig.hover(tab);
     assert_eq!(rig.app.cursor(), Cursor::Hand, "over a tab");
@@ -461,7 +419,6 @@ fn b3_the_cursor_follows_what_is_under_the_pointer() {
     assert_eq!(rig.app.hit(Vec2::new(1.0, 500.0)), Hit::Resize(Edge::W), "the frame's edge is the system's");
 }
 
-/// T1: a tooltip waits half a second under the pointer, asks the window to wake then, and is painted last.
 #[test]
 fn t1_a_tooltip_comes_after_its_delay_and_goes_with_the_pointer() {
     let Some(world) = load() else { return };
@@ -480,7 +437,6 @@ fn t1_a_tooltip_comes_after_its_delay_and_goes_with_the_pointer() {
     rig.hover(Vec2::new(5.0, 500.0));
     assert!(!says(&rig, preview::text::MINIMIZE), "gone with the pointer");
 
-    // A view tab carries its label as its title: the picture kept in docs/shots.
     rig.app.set_clock(Some(20.0));
     let tab = centre(rig.rect(rig.app.ids().tabs[0]));
     rig.hover(tab);
@@ -491,7 +447,6 @@ fn t1_a_tooltip_comes_after_its_delay_and_goes_with_the_pointer() {
     rig.write("tooltip.png");
 }
 
-/// T2: with no run under way the app asks for no frames and has nothing to look at while hidden.
 #[test]
 fn t2_an_idle_app_asks_for_nothing() {
     let Some(world) = load() else { return };
@@ -502,8 +457,6 @@ fn t2_an_idle_app_asks_for_nothing() {
     assert!(!rig.app.frame(&mut rig.r, 0.0), "a settled page is not drawn again");
 }
 
-/// T3: a preview folder that is missing shows the page's note and nothing else; one that is there and cannot be
-/// read says so in the status line, in the warning tone. Neither closes the window.
 #[test]
 fn t3_errors_are_the_pages_note_and_the_status_line() {
     let mut rig = Rig::new(None, PreviewState::for_world(None), 1400, 940, 1.0, true);
@@ -519,9 +472,7 @@ fn t3_errors_are_the_pages_note_and_the_status_line() {
     assert_eq!(rig.app.ids().status_text, preview::text::UNREADABLE, "the status line holds the trouble");
     rig.write("error_unreadable.png");
 }
-// ---- the bar's slide and account (step 21) ----
 
-/// A rig on the preview with no world, at 1400 x 940 in Home or in the preview tool, the clock held at `at`.
 fn slide_rig(mode: Mode, reduce: bool, account: Option<&str>, w: u32, at: f64) -> Rig {
     let state = PreviewState { mode, account: account.map(String::from), ..PreviewState::default() };
     let mut rig = Rig::new(None, state, w, 940, 1.0, true);
@@ -535,7 +486,6 @@ fn options_w(rig: &Rig) -> f32 {
     rig.rect(rig.app.ids().options).w
 }
 
-/// A1: Home to the preview tool, 110 ms in: the options are at the ease's value of their width.
 #[test]
 fn a1_the_options_slide_open_in_220_ms() {
     let mut rig = slide_rig(Mode::Home, false, None, 1400, 10.0);
@@ -558,7 +508,6 @@ fn a1_the_options_slide_open_in_220_ms() {
     rig.write("bar_slide_done.png");
 }
 
-/// A2: with the system's reduced motion the options are whole on the first frame after the click.
 #[test]
 fn a2_reduced_motion_switches_at_once() {
     let mut rig = slide_rig(Mode::Home, true, None, 1400, 10.0);
@@ -570,7 +519,6 @@ fn a2_reduced_motion_switches_at_once() {
     assert!(!rig.app.frame(&mut rig.r, 0.0));
 }
 
-/// A3: closing: 110 ms after a click on Home the tabs are at 1 - ease(0.5) of their width, and inert.
 #[test]
 fn a3_the_options_slide_shut_and_are_inert() {
     let mut rig = slide_rig(Mode::Preview, false, None, 1400, 10.0);
@@ -586,7 +534,6 @@ fn a3_the_options_slide_shut_and_are_inert() {
     assert!((w - want).abs() < 1.5, "{w} against {want}");
     let (view, tab) = (rig.app.state().view, rig.app.ids().tabs[0]);
     let c = centre(rig.rect(tab));
-    // The first tab is under the pointer only if the slide has not cut it off: click it, whatever it is.
     rig.click(c);
     assert_eq!(rig.app.state().view, view, "a tab does nothing while its tool closes");
     rig.app.set_clock(Some(11.0));
@@ -594,12 +541,9 @@ fn a3_the_options_slide_shut_and_are_inert() {
     assert_eq!(rig.app.ids().options, Id::ROOT, "gone when shut");
 }
 
-/// A4: the account sits at the right of the bar, before the window's buttons, in Home and in the preview tool, muted; a
-/// long one is cut before the tools. The brand keeps the cube and the name only.
 #[test]
 fn a4_the_account_sits_before_the_window_buttons() {
     for mode in [Mode::Home, Mode::Preview] {
-        // The preview tool's views take the room first, so its account is whole from a wider window.
         for w in if mode == Mode::Home { [1000, 1400, 1920] } else { [1500, 1700, 1920] } {
             let mut rig = slide_rig(mode, true, Some("PlayerOne"), w, 1.0);
             let shown: Vec<(String, Vec2)> = rig.app.list().cmds.iter().filter_map(|c| if let mere_draw::Cmd::Text { text, at, .. } = c { text.starts_with("Player").then(|| (text.clone(), *at)) } else { None }).collect();
@@ -608,7 +552,6 @@ fn a4_the_account_sits_before_the_window_buttons() {
             assert_eq!(text, "PlayerOne", "whole whenever the free space beside the tools holds it: {mode:?} {w}");
             let ends = rig.rect(rig.app.ids().ends[0]);
             let right = at.x + text.chars().count() as f32 * 7.2;
-            // In the preview tool the figures panel's button is between the account and the window's buttons, right beside Minimise.
             let next = if mode == Mode::Preview {
                 let toggle = rig.rect(rig.app.ids().toggles[1]);
                 assert!(toggle.x < ends.x && ends.x - (toggle.x + toggle.w) < 12.0, "{w}: the panel's button is right beside Minimise");
@@ -640,7 +583,6 @@ fn a4_the_account_sits_before_the_window_buttons() {
     let ends = rig.rect(rig.app.ids().ends[0]);
     assert!(at.x + text.chars().count() as f32 * 7.2 <= ends.x + 0.01, "runs into the window's buttons");
 }
-/// The picture of the half-open tabs.
 #[test]
 fn a5_the_half_open_bar_picture() {
     let mut rig = slide_rig(Mode::Home, false, Some("PlayerOne"), 1400, 10.0);

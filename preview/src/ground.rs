@@ -1,18 +1,9 @@
-//! The Steepness and Vegetation maps: ported from preview.html's `steepness()` and the `slope` and
-//! `vegetation` branches of `bands()` (world-preview's page), so that the list and the map give what the page's do.
-//! Each gives, per point, the row of its list; the names and the hovers are `text::LEGEND_*`.
-//!
-//! They read the map's own grid, one point every 16 blocks, so none of them is told on a coarser map.
-
 use crate::colour::{flat_sea_colour, hsl_to_rgb, is_water};
 use crate::paint::View;
 use crate::world::World;
 
-/// Where one row of steepness ends and the next starts, in blocks of height between two points 16 apart.
 pub const SLOPE_EDGES: [f64; 4] = [2.0, 5.0, 10.0, 16.0];
 
-/// The biggest height gap, in blocks, from a land point to the four points around it. A neighbour under water does
-/// not count: a river bed would make every bank a slope.
 pub fn steepness(heights: &[i16], n: usize, sea: f64, i: usize) -> f64 {
     let total = n * n;
     let (x, y) = (i % n, heights[i] as f64);
@@ -27,13 +18,11 @@ pub fn steepness(heights: &[i16], n: usize, sea: f64, i: usize) -> f64 {
     .fold(0.0, f64::max)
 }
 
-/// The row of each point in `view` (Slope or Vegetation), or None for another view.
 pub fn rows(world: &World, view: View) -> Option<Vec<u16>> {
     let total = world.samples * world.samples;
     Some(match view {
         View::Slope => (0..total).map(|i| slope_row(world, i)).collect(),
         View::Vegetation => {
-            // The biome's cover read once per biome, not once per point.
             let cover: Vec<u16> = world.biomes.iter().map(|b| cover_of(&b.id)).collect();
             (0..total).map(|i| vegetation_row(world, i, cover[world.biome_at[i] as usize])).collect()
         }
@@ -41,8 +30,6 @@ pub fn rows(world: &World, view: View) -> Option<Vec<u16>> {
     })
 }
 
-/// The row of point `i` alone in `view`, what `rows(world, view)?[i]` gives, without the rest of the map: a click
-/// that chooses needs only the point under it.
 pub fn row_at(world: &World, view: View, i: usize) -> Option<u16> {
     Some(match view {
         View::Slope => slope_row(world, i),
@@ -55,7 +42,6 @@ fn water(world: &World, i: usize) -> bool {
     (world.heights[i] as f64) < world.sea_level
 }
 
-/// Level, gentle, sloping, steep, wall, then water.
 fn slope_row(world: &World, i: usize) -> u16 {
     if water(world, i) {
         return 5;
@@ -64,8 +50,6 @@ fn slope_row(world: &World, i: usize) -> u16 {
     SLOPE_EDGES.iter().position(|&edge| gap <= edge).unwrap_or(SLOPE_EDGES.len()) as u16
 }
 
-/// Bare, open, forest, dense, water: read from the biome's name (`cover`, the biome's `cover_of`), so a modded
-/// biome counts without a table.
 fn vegetation_row(world: &World, i: usize, cover: u16) -> u16 {
     if water(world, i) {
         4
@@ -76,8 +60,6 @@ fn vegetation_row(world: &World, i: usize, cover: u16) -> u16 {
     }
 }
 
-/// The row of a biome's name; 4 for a water biome (a land point under one reads as open). Water goes first, so a
-/// river biome is never read as a swamp.
 fn cover_of(id: &str) -> u16 {
     let has = |words: &[&str]| words.iter().any(|w| id.contains(w));
     if is_water(id) {
@@ -98,7 +80,6 @@ mod tests {
     use super::*;
     use crate::world::{Biome, World};
 
-    /// `n` a side, sea at 63; `heights` row by row.
     fn world(n: usize, heights: Vec<i16>, flat_at: Vec<u8>, biomes: &[&str], biome_at: Vec<u16>) -> World {
         World {
             seed: String::new(),
@@ -123,7 +104,6 @@ mod tests {
 
     #[test]
     fn steepness_is_the_biggest_gap_to_the_four_neighbours_and_ignores_water() {
-        // 3 x 3: the middle at 100, its neighbours at 100, 95, 60 (water) and 120.
         let h: Vec<i16> = vec![0, 95, 0, 100, 100, 120, 0, 60, 0];
         assert_eq!(steepness(&h, 3, 63.0, 4), 20.0, "the 120 to the east");
         let h: Vec<i16> = vec![0, 95, 0, 100, 100, 100, 0, 60, 0];
@@ -132,13 +112,10 @@ mod tests {
 
     #[test]
     fn slope_rows_follow_the_edges() {
-        // One row of land climbing by 0, 3, 8, 14, 30, a sea point at the end: rows 0 to 4, then water.
         let row: Vec<i16> = vec![70, 70, 73, 81, 95, 125, 10];
-        // A 7 x 7 grid of copies of the row: the north and south gaps are 0, so the row's own gaps decide.
         let all: Vec<i16> = (0..7).flat_map(|_| row.clone()).collect();
         let w = world(7, all, vec![0; 49], &["x"], vec![0; 49]);
         let at = rows(&w, View::Slope).unwrap();
-        // Gaps to the widest neighbour: 0, 3, 8, 14, 30, 30 (the 125 against 95), then the sea point.
         assert_eq!(&at[0..7], &[0, 1, 2, 3, 4, 4, 5]);
     }
 
@@ -146,7 +123,6 @@ mod tests {
     fn vegetation_reads_the_biome_name_and_water_wins() {
         let ids = ["minecraft:desert", "minecraft:plains", "minecraft:birch_forest", "minecraft:jungle", "minecraft:river", "minecraft:swamp_river"];
         let n = 6;
-        // One biome per column, all land but for the last row.
         let mut h = vec![80i16; n * n];
         for x in 0..n {
             h[(n - 1) * n + x] = 10;
@@ -159,7 +135,6 @@ mod tests {
     }
 }
 
-/// The colour of each row of `view`'s list.
 pub fn colours(view: View) -> Vec<[u8; 3]> {
     match view {
         View::Slope => vec![

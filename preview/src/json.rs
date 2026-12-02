@@ -1,6 +1,3 @@
-//! Just enough JSON to read `preview.json`: no third-party parser is allowed, and the file is written by
-//! our own scripts, so objects, arrays, strings, numbers and the three literals are all it holds.
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Json {
     Null,
@@ -50,7 +47,6 @@ impl Json {
         }
     }
 
-    /// A string as written, or a number written out: the seed is a string in the file but could be either.
     pub fn text(&self) -> Option<String> {
         match self {
             Json::Str(s) => Some(s.clone()),
@@ -194,7 +190,6 @@ impl Parser<'_> {
                         b'"' | b'\\' | b'/' => e,
                         b'u' => {
                             let mut code = self.hex4()?;
-                            // A high surrogate is the first half of a character beyond the basic plane.
                             if (0xD800..0xDC00).contains(&code) && self.s[self.i..].starts_with(b"\\u") {
                                 self.i += 2;
                                 let low = self.hex4()?;
