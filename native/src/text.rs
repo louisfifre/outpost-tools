@@ -218,3 +218,22 @@ pub const JAVA_NOTHING_KEPT: &str = "Nothing is kept.";
 pub fn java_ready(version: &str) -> String {
     format!("Java {version} is ready.")
 }
+/// The set-up's Prism step: what Prism is for, shown above its download.
+pub const PRISM_NEEDED: &str = "Prism Launcher signs you in with your Microsoft account and downloads the game. Outpost Tools keeps its own copy in its folder; nothing is installed in Windows.";
+/// The Prism step's main action, with the zip's size when GitHub said it.
+pub fn prism_download(mb: Option<u64>) -> String {
+    match mb {
+        Some(mb) => format!("Download Prism ({mb} MB)"),
+        None => "Download Prism".into(),
+    }
+}
+/// Beside the Prism download: where it comes from.
+pub const PRISM_FROM: &str = "from GitHub";
+/// The Prism step while the download runs, above its bar.
+pub const PRISM_DOWNLOADING: &str = "Downloading Prism Launcher\u{2026}";
+/// The Sign in step before Prism's window is opened: what comes next.
+pub const SIGN_IN_NEEDED: &str = "Prism\u{2019}s window opens next. Sign in with the Microsoft account that owns Minecraft, in the browser or with the code it shows, then come back here.";
+/// The Sign in step's action, which opens Prism's window.
+pub const SIGN_IN: &str = "Sign in";
+/// The Sign in step once Prism's window is open: the set-up waits for an account.
+pub const SIGN_IN_WAITING: &str = "Prism\u{2019}s window is waiting for you to sign in.";

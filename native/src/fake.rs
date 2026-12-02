@@ -82,6 +82,8 @@ pub fn fixture() -> FakeApi {
         }),
     );
     api.set_get("/api/launch", json!({"id": null, "state": "none"}));
+    // Prism is there with one account: the set-up does not open, and every picture stays as it was.
+    prism_present(&api, 1, false);
     api.set_get("/api/place", json!({"pack": true, "fromZip": false, "data": ""}));
     api.set_get("/api/mods/exploration", exploration_mods());
     api.set_get("/api/mods/atelier", json!({"gameVersion": "26.3", "gameVersions": ["26.3", "26.2", "26.1"], "fabric": null, "mods": []}));
@@ -253,6 +255,28 @@ pub fn java_missing(api: &FakeApi, size: u64) {
 /// A Java 25 is on the PC: the app opens on Home.
 pub fn java_present(api: &FakeApi) {
     api.set_get("/api/java/found", json!({"found": true, "version": "25.0.5"}));
+}
+
+/// The Prism step of the first start (`/api/prism`): no Prism, a download of `size` bytes on offer.
+pub fn prism_missing(api: &FakeApi, size: u64) {
+    api.set_get("/api/prism", json!({"state": "missing", "size": size, "accounts": 0, "running": false}));
+    // What the app reads at its start (`/api/prism/found`): with none, it opens the set-up before Home.
+    api.set_get("/api/prism/found", json!({"found": false, "accounts": 0}));
+    api.set_post("/api/prism/download", 200, json!({}));
+    api.set_post("/api/prism/stop", 200, json!({}));
+}
+
+/// Prism is there with `accounts` accounts, and `running` says whether a Prism process runs: with no account the app
+/// opens the set-up on its sign-in.
+pub fn prism_present(api: &FakeApi, accounts: u64, running: bool) {
+    api.set_get("/api/prism", json!({"state": "found", "version": "11.1.1", "accounts": accounts, "running": running}));
+    api.set_get("/api/prism/found", json!({"found": true, "accounts": accounts}));
+    api.set_post("/api/prism/sign-in", 200, json!({}));
+}
+
+/// The Prism step while the download runs, `done` bytes of `total` in.
+pub fn prism_downloading(api: &FakeApi, done: u64, total: u64) {
+    api.set_get("/api/prism", json!({"state": "downloading", "stage": "downloading", "done": done, "total": total, "accounts": 0, "running": false}));
 }
 
 /// The same step while the download runs, `done` bytes of `total` in.

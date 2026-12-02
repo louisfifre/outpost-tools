@@ -275,6 +275,8 @@ pub struct LauncherHome {
     tracks: Trackers,
     wants: Vec<Want>,
     started: bool,
+    /// The set-up was put before Home by the start's answers (once, whichever answer came first).
+    setup_offered: bool,
     pending_shown: bool,
     on_screen: bool,
     now: f64,
@@ -327,6 +329,7 @@ impl LauncherHome {
             tracks: Trackers::default(),
             wants: Vec::new(),
             started: false,
+            setup_offered: false,
             pending_shown: false,
             on_screen: false,
             now: 0.0,
@@ -710,7 +713,7 @@ impl LauncherHome {
                 self.load_profiles();
                 self.send(Tag::Accounts, "GET", "/api/accounts", None);
             }
-            Tag::Java | Tag::JavaStart | Tag::JavaStop => pages::setup::done(self, d),
+            Tag::Java | Tag::JavaStart | Tag::JavaStop | Tag::Prism | Tag::PrismStart | Tag::PrismStop | Tag::SignIn => pages::setup::done(self, d),
             // Where the program stands: the servers are asked only beside a pack, and a program run from inside a zip
             // can do nothing but ask to be extracted.
             Tag::Place => {
@@ -730,11 +733,26 @@ impl LauncherHome {
             // The first start: no Java 25 puts the set-up before Home (a person who got somewhere meanwhile is left
             // where they are). An answer that is not understood leaves Home: the set-up is reachable by what it needs.
             Tag::JavaFound => {
-                if d.status == 200 && d.body["found"] == json!(false) && self.stack.is_empty() {
-                    self.open(Page::Setup);
+                if d.status == 200 && d.body["found"] == json!(false) {
+                    self.offer_setup();
+                }
+            }
+            // Prism missing, or present with no account to play with, puts the set-up before Home as well.
+            Tag::PrismFound => {
+                if d.status == 200 && (d.body["found"] == json!(false) || d.body["accounts"] == json!(0)) {
+                    self.offer_setup();
                 }
             }
         }
+    }
+
+    /// Puts the set-up before Home, once: the first of the start's answers that needs it does, the others find it
+    /// offered (a person who left it with Later is not asked again, and one who got somewhere meanwhile is left there).
+    fn offer_setup(&mut self) {
+        if std::mem::replace(&mut self.setup_offered, true) || !self.stack.is_empty() {
+            return;
+        }
+        self.open(Page::Setup);
     }
 
     /// What a failed request says: the api's reason when it answered 503 (the pack's scripts/common.ps1 could not
@@ -1255,6 +1273,7 @@ impl Home for LauncherHome {
         if !self.started {
             self.started = true;
             self.send(Tag::JavaFound, "GET", "/api/java/found", None);
+            self.send(Tag::PrismFound, "GET", "/api/prism/found", None);
             self.send(Tag::Place, "GET", "/api/place", None);
             self.load_profiles();
             self.load_server();

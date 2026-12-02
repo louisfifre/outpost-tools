@@ -66,6 +66,13 @@ pub enum Tag {
     JavaFound,
     JavaStart,
     JavaStop,
+    /// The first start's Prism and Sign in steps: whether Prism is there with an account (files only, asked once at
+    /// the start), its state, the start of its download, its stop, and the opening of its window for the sign-in.
+    PrismFound,
+    Prism,
+    PrismStart,
+    PrismStop,
+    SignIn,
     /// Where the program stands: beside a pack repository or alone, and whether it runs from inside a zip.
     Place,
 }

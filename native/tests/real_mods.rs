@@ -125,6 +125,8 @@ fn setup(name: &str, installed: &[&str], by_hand: bool, hits: &[&str]) -> Setup 
         format!("$DevServerDir = '{}'\n$PreviewDir = '{}'\n$PreviewExports = '{}'\nfunction Find-Prism {{ '{}' }}\n", at("server"), at("preview"), at("exports"), prism.join("prismlauncher.exe").display()),
     )
     .unwrap();
+    // An account, as Prism keeps it (with made-up tokens): with none, the app opens on the set-up's sign-in.
+    fs::write(prism.join("accounts.json"), r#"{"accounts":[{"active":true,"profile":{"id":"a1","name":"PlayerOne"},"type":"MSA","ygg":{"token":"FAKE-TOKEN"}}],"formatVersion":3}"#).unwrap();
     fs::write(instance.join("instance.cfg"), "[General]\nname=Exploration\nOverrideMemory=true\nMinMemAlloc=2048\nMaxMemAlloc=6144\nJvmArgs=-XX:+UseZGC\nlastLaunchTime=1795176000000\ntotalTimePlayed=6120\n").unwrap();
     fs::write(
         instance.join("mmc-pack.json"),
