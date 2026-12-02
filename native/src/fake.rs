@@ -283,3 +283,34 @@ pub fn prism_downloading(api: &FakeApi, done: u64, total: u64) {
 pub fn java_downloading(api: &FakeApi, done: u64, total: u64) {
     api.set_get("/api/java", json!({"state": "downloading", "stage": "downloading", "done": done, "total": total}));
 }
+
+/// The page that adds a profile from a file, with a sample pack: the file window answers a path, the file reads as
+/// "Sample Pack" with three mods, and the installation is at its first file.
+pub fn pack_sample(api: &FakeApi) {
+    api.set_post("/api/profiles/pick", 200, json!({"path": "C:\\Code\\sample-pack.mrpack"}));
+    api.set_post(
+        "/api/profiles/read",
+        200,
+        json!({
+            "name": "Sample Pack", "version": "1.0.0", "game": "1.21.10", "loader": "fabric", "loaderVersion": "0.17.2",
+            "mods": [{"name": "sodium", "file": "sodium-0.7.3.jar"}, {"name": "lithium", "file": "lithium-0.16.2.jar"}, {"name": "iris", "file": "iris-1.9.6.jar"}]
+        }),
+    );
+    api.set_post("/api/profiles/install", 200, json!({}));
+    api.set_get("/api/profiles/install", json!({"state": "installing", "done": 1, "total": 3, "current": "lithium-0.16.2.jar"}));
+}
+
+/// The installation of the sample pack is over: its profile is `sample-pack`.
+pub fn pack_installed(api: &FakeApi) {
+    api.set_get("/api/profiles/install", json!({"state": "done", "id": "sample-pack", "name": "Sample Pack"}));
+}
+
+/// The api cannot read the chosen file.
+pub fn pack_unreadable(api: &FakeApi) {
+    api.set_post("/api/profiles/read", 422, json!({"error": "unreadable", "why": "This profile file cannot be read: not a zip"}));
+}
+
+/// Add is refused because Prism runs.
+pub fn pack_prism_running(api: &FakeApi) {
+    api.set_post("/api/profiles/install", 409, json!({"error": "prism-running"}));
+}

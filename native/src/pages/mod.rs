@@ -8,6 +8,7 @@
 //! place, until their screens replace them.
 
 pub mod add_mod;
+pub mod from_file;
 pub mod profile;
 pub mod server;
 pub mod setup;
@@ -23,6 +24,8 @@ pub enum Page {
     Server,
     /// The first start's set-up.
     Setup,
+    /// Adding a profile from a profile file (.mrpack).
+    FromFile,
 }
 
 /// What each page keeps between frames.
@@ -32,4 +35,5 @@ pub struct Pages {
     pub add_mod: add_mod::State,
     pub server: server::State,
     pub setup: setup::State,
+    pub from_file: from_file::State,
 }

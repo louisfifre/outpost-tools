@@ -73,6 +73,12 @@ pub enum Tag {
     PrismStart,
     PrismStop,
     SignIn,
+    /// The page that adds a profile from a file: the file window, the file's reading, the start of its installation and the
+    /// installation's state.
+    PackPick,
+    PackRead,
+    PackInstall,
+    PackInstallState,
     /// Where the program stands: beside a pack repository or alone, and whether it runs from inside a zip.
     Place,
 }

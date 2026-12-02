@@ -97,6 +97,7 @@ pub struct HomeIds {
     /// Each server line of Home, in the order of the list (`profile` holds the server's id).
     pub server_rows: Vec<RowIds>,
     pub new_profile: Id,
+    pub from_file: Id,
     pub new_server: Id,
     pub s_memory: Id,
     pub s_java: Id,
@@ -133,6 +134,7 @@ impl Default for HomeIds {
             server_play: o,
             server_rows: Vec::new(),
             new_profile: o,
+            from_file: o,
             new_server: o,
             s_memory: o,
             s_java: o,
@@ -212,6 +214,8 @@ pub(crate) enum Want {
     /// Open a server's page: the id the api names it by (empty for the dev server).
     OpenServer(String),
     Back,
+    /// Open the page that adds a profile from a file.
+    FromFile,
     ServerStart,
     ServerStop,
     ServerSave,
@@ -363,6 +367,7 @@ impl LauncherHome {
         match &page {
             Page::Profile(id) => pages::profile::open(self, id),
             Page::AddMod(_) => pages::add_mod::opened(self),
+            Page::FromFile => pages::from_file::opened(self),
             Page::Server | Page::Setup => {}
         }
         self.stack.push(page);
@@ -713,6 +718,7 @@ impl LauncherHome {
                 self.load_profiles();
                 self.send(Tag::Accounts, "GET", "/api/accounts", None);
             }
+            Tag::PackPick | Tag::PackRead | Tag::PackInstall | Tag::PackInstallState => pages::from_file::done(self, d),
             Tag::Java | Tag::JavaStart | Tag::JavaStop | Tag::Prism | Tag::PrismStart | Tag::PrismStop | Tag::SignIn => pages::setup::done(self, d),
             // Where the program stands: the servers are asked only beside a pack, and a program run from inside a zip
             // can do nothing but ask to be extracted.
@@ -961,12 +967,15 @@ impl LauncherHome {
         let lit = ui.theme().tint();
         let busy = self.launching.as_ref().is_some_and(|l| !l.over);
         let mut new = (Id::ROOT, false);
+        let mut from_file = (Id::ROOT, false);
         let section = ui.section(
             "profiles",
             text::PROFILES_GROUP,
             |ui| {
                 let r = ui.action("new", text::NEW_PROFILE, ActionLook::Underlined);
                 new = (r.id, r.clicked);
+                let r = ui.action("fromFile", text::FROM_A_FILE, ActionLook::Underlined);
+                from_file = (r.id, r.clicked);
             },
             |ui| {
                 for p in ordered(&self.profiles) {
@@ -991,6 +1000,10 @@ impl LauncherHome {
         );
         self.ids.profiles_header = section;
         self.ids.new_profile = new.0;
+        self.ids.from_file = from_file.0;
+        if from_file.1 {
+            self.wants.push(Want::FromFile);
+        }
         if !self.status.is_empty() {
             let note = self.status.clone();
             self.ids.note = ui.node("note", Style { margin: Margin { top: Side::Px(GAP_WIDE), ..Margin::default() }, ..Style::default() }, |ui| ui.paragraph(&note, TextLook::small(Tone::Muted)));
@@ -1209,6 +1222,7 @@ impl Home for LauncherHome {
                 Some(Page::AddMod(_)) => pages::add_mod::build(self, ui),
                 Some(Page::Server) => pages::server::build(self, ui),
                 Some(Page::Setup) => pages::setup::build(self, ui),
+                Some(Page::FromFile) => pages::from_file::build(self, ui),
             });
         });
         self.ids.scroll = r.id;
@@ -1241,6 +1255,7 @@ impl Home for LauncherHome {
                 }
                 // The page's `back` listener.
                 Want::Back => self.back(),
+                Want::FromFile => self.open(Page::FromFile),
                 Want::ServerStart => self.send_server(Tag::ServerStart, "POST", "/api/server/start", None),
                 // stopServer.
                 Want::ServerStop => {
@@ -1294,6 +1309,7 @@ impl Home for LauncherHome {
                 wanted = true;
             }
             wanted |= pages::setup::poll(self, now);
+            wanted |= pages::from_file::poll(self, now);
             wanted |= pages::add_mod::poll(self, now);
             // A stand-in for the page's reload on window focus (its `focus` listener): mere_app has no such event.
             if now >= self.next_profiles && !self.asking(&Tag::Profiles) {
@@ -1326,6 +1342,7 @@ impl Home for LauncherHome {
             }
             due.push(self.next_profiles);
             due.extend(pages::setup::due(self));
+            due.extend(pages::from_file::due(self));
             due.extend(pages::add_mod::due(self));
         }
         if self.launching.as_ref().is_some_and(|l| !l.over) {

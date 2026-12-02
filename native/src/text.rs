@@ -241,3 +241,41 @@ pub const SIGN_IN_NEEDED: &str = "Prism\u{2019}s window opens next. Sign in with
 pub const SIGN_IN: &str = "Sign in";
 /// The Sign in step once Prism's window is open: the set-up waits for an account.
 pub const SIGN_IN_WAITING: &str = "Prism\u{2019}s window is waiting for you to sign in.";
+
+/// Home's profiles group, after "New profile": the action that adds a profile from a profile file (.mrpack).
+pub const FROM_A_FILE: &str = "From a file";
+/// The title line of the page that adds a profile from a file.
+pub const FROM_FILE_TITLE: &str = "Add a profile from a file";
+/// The page while Windows' file window is open.
+pub const PACK_CHOOSING: &str = "Choose a profile file (.mrpack) in the window that opened.";
+/// The page while the api reads the chosen file.
+pub const PACK_READING: &str = "Reading the file\u{2026}";
+/// The muted line under the profile file's name: the parts the file says, joined.
+pub fn pack_about(version: Option<&str>, game: Option<&str>, loader: Option<&str>) -> String {
+    let parts: Vec<String> = [version.map(|v| format!("Version {v}")), game.map(|g| format!("Minecraft {g}")), loader.map(str::to_string)].into_iter().flatten().collect();
+    parts.join(" \u{00b7} ")
+}
+/// The label over the profile file's mods.
+pub fn pack_mods(count: usize) -> String {
+    if count == 1 { "1 mod".to_string() } else { format!("{count} mods") }
+}
+/// The page's main action once a profile file is read.
+pub fn add_pack(name: &str) -> String {
+    format!("Add {name}")
+}
+/// The page's action to pick another profile file, after a file that cannot be read or a failure.
+pub const CHOOSE_ANOTHER: &str = "Choose another file";
+/// The page when the chosen file is not a profile file.
+pub const PACK_UNREADABLE: &str = "This file cannot be read as a profile file (.mrpack).";
+/// The page when Add is pressed while Prism runs (it would write its own instances over the new one).
+pub const CLOSE_PRISM_FIRST: &str = "Prism is open: close it, then add the profile.";
+/// The page while the profile's mods download, above its bar.
+pub const PACK_DOWNLOADING: &str = "Downloading the profile\u{2019}s mods\u{2026}";
+/// The words in the bar while the profile's mods download.
+pub fn pack_progress(done: usize, total: usize) -> String {
+    format!("{done} of {total} files")
+}
+/// The page when the profile could not be added, with the api's reason.
+pub fn pack_failed(why: &str) -> String {
+    format!("The profile could not be added: {why}")
+}
