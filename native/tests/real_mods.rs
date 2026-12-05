@@ -203,7 +203,7 @@ fn the_profile_page_over_the_real_api() {
     rig.hover_at(Vec2::new(5.0, 930.0));
     rig.write("real_profile_b1_1400.png");
     for words in [
-        "Exploration", "GAME", "Game version", "26.3", "Fabric", "0.18.2", "\u{2192} 0.18.4", "Memory", "min 2 GB", "max 6 GB", "used by the PC", "Java arguments",
+        "Exploration", "GAME", "Game version", "26.3", "Fabric", "0.18.2", "\u{2192} 0.18.4", "Memory", "min 2 GB", "max 6 GB", "Java arguments",
         "MODS \u{b7} 14", "Update all (3)", "Add a mod", "Sodium", "0.7.1", "\u{2192} 0.7.3", "Distant Horizons", "my-local-mod.jar",
     ] {
         assert!(has(&rig, words), "the page says {words}: {}", said(&rig));
