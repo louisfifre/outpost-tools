@@ -177,8 +177,8 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mere-app"
-version = "0.19.0"
-source = "git+https://github.com/louisfifre/mere-ui?tag=v0.19.0#34b09e0e1f741cf1c31ca0f82ca5acf1bdce092a"
+version = "0.24.0"
+source = "git+https://github.com/louisfifre/mere-ui?tag=v0.24.0#c1bfbe7579267ff42f62ee2cb1e940545fed897d"
 dependencies = [
  "mere-draw",
  "mere-math",
@@ -187,16 +187,16 @@ dependencies = [
 
 [[package]]
 name = "mere-draw"
-version = "0.19.0"
-source = "git+https://github.com/louisfifre/mere-ui?tag=v0.19.0#34b09e0e1f741cf1c31ca0f82ca5acf1bdce092a"
+version = "0.24.0"
+source = "git+https://github.com/louisfifre/mere-ui?tag=v0.24.0#c1bfbe7579267ff42f62ee2cb1e940545fed897d"
 dependencies = [
  "mere-math",
 ]
 
 [[package]]
 name = "mere-layout"
-version = "0.19.0"
-source = "git+https://github.com/louisfifre/mere-ui?tag=v0.19.0#34b09e0e1f741cf1c31ca0f82ca5acf1bdce092a"
+version = "0.24.0"
+source = "git+https://github.com/louisfifre/mere-ui?tag=v0.24.0#c1bfbe7579267ff42f62ee2cb1e940545fed897d"
 dependencies = [
  "mere-log",
  "mere-math",
@@ -204,18 +204,18 @@ dependencies = [
 
 [[package]]
 name = "mere-log"
-version = "0.19.0"
-source = "git+https://github.com/louisfifre/mere-ui?tag=v0.19.0#34b09e0e1f741cf1c31ca0f82ca5acf1bdce092a"
+version = "0.24.0"
+source = "git+https://github.com/louisfifre/mere-ui?tag=v0.24.0#c1bfbe7579267ff42f62ee2cb1e940545fed897d"
 
 [[package]]
 name = "mere-math"
-version = "0.19.0"
-source = "git+https://github.com/louisfifre/mere-ui?tag=v0.19.0#34b09e0e1f741cf1c31ca0f82ca5acf1bdce092a"
+version = "0.24.0"
+source = "git+https://github.com/louisfifre/mere-ui?tag=v0.24.0#c1bfbe7579267ff42f62ee2cb1e940545fed897d"
 
 [[package]]
 name = "mere-mesh"
-version = "0.19.0"
-source = "git+https://github.com/louisfifre/mere-ui?tag=v0.19.0#34b09e0e1f741cf1c31ca0f82ca5acf1bdce092a"
+version = "0.24.0"
+source = "git+https://github.com/louisfifre/mere-ui?tag=v0.24.0#c1bfbe7579267ff42f62ee2cb1e940545fed897d"
 dependencies = [
  "mere-draw",
  "mere-math",
@@ -223,25 +223,26 @@ dependencies = [
 
 [[package]]
 name = "mere-png"
-version = "0.19.0"
-source = "git+https://github.com/louisfifre/mere-ui?tag=v0.19.0#34b09e0e1f741cf1c31ca0f82ca5acf1bdce092a"
+version = "0.24.0"
+source = "git+https://github.com/louisfifre/mere-ui?tag=v0.24.0#c1bfbe7579267ff42f62ee2cb1e940545fed897d"
 
 [[package]]
 name = "mere-ui"
-version = "0.19.0"
-source = "git+https://github.com/louisfifre/mere-ui?tag=v0.19.0#34b09e0e1f741cf1c31ca0f82ca5acf1bdce092a"
+version = "0.24.0"
+source = "git+https://github.com/louisfifre/mere-ui?tag=v0.24.0#c1bfbe7579267ff42f62ee2cb1e940545fed897d"
 dependencies = [
  "mere-app",
  "mere-draw",
  "mere-layout",
  "mere-log",
  "mere-math",
+ "mere-mesh",
 ]
 
 [[package]]
 name = "mere-win32"
-version = "0.19.0"
-source = "git+https://github.com/louisfifre/mere-ui?tag=v0.19.0#34b09e0e1f741cf1c31ca0f82ca5acf1bdce092a"
+version = "0.24.0"
+source = "git+https://github.com/louisfifre/mere-ui?tag=v0.24.0#c1bfbe7579267ff42f62ee2cb1e940545fed897d"
 dependencies = [
  "mere-app",
  "mere-draw",

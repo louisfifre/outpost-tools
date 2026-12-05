@@ -147,6 +147,7 @@ fn window(repo: Option<PathBuf>, scheme: &str) {
         icon: Some(mere_win32::Icon { rgba, side }),
         place: Some(data.join("native-window.txt")),
         hwnd_file: Some(data.join("hwnd.txt")),
+        ..Default::default()
     };
     if let Err(e) = mere_win32::run_with(preview::text::BAR_TITLE, &mut app, frame) {
         api.write_log(&format!("the window failed: {e}"));
