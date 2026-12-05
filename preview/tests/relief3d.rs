@@ -126,7 +126,7 @@ fn s2_zoomed_terrain_is_cut_at_the_frame_edges() {
         frames += 1;
         assert!(frames < 600, "never came to rest");
     }
-    let state = PreviewState { orbit: Some(orbit), ..state_3d(View::Height.index()) };
+    let state = PreviewState { orbit: Some(preview::shell::Relief(mere_ui::OrbitView::new(orbit))), ..state_3d(View::Height.index()) };
     let (a, b, _app, rect, _r) = take(&world, false, state, "relief3d_zoom.png");
     let leaked = leaks(&a, &b, rect);
     assert_eq!(leaked, 0, "{leaked} pixels outside the square differ: a scissor rect would be needed");

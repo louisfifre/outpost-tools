@@ -226,7 +226,7 @@ fn main() {
         state.help = Some(at);
     }
     if let (Some(c), Some(w)) = (camera, world.as_ref()) {
-        state.orbit = Some(scene::orbit(w, Some(c)));
+        state.orbit = Some(preview::shell::Relief(mere_ui::OrbitView::new(scene::orbit(w, Some(c)))));
     }
 
     let scheme = scheme.unwrap_or(if shot.is_some() { Scheme::Dark } else { Scheme::System });

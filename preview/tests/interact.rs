@@ -222,7 +222,7 @@ fn rig_3d(world: World) -> Rig {
 }
 
 fn rest(r: &mut Rig) -> mere_math::Vec3 {
-    let orbit = r.s.orbit.as_mut().expect("the orbit was made");
+    let orbit = &mut r.s.orbit.as_mut().expect("the orbit was made").0.orbit;
     for _ in 0..600 {
         if !scene::settle(orbit, &r.world, scene::Level::default(), 1.0 / 60.0) {
             return orbit.eye();
@@ -274,7 +274,6 @@ fn o2_a_press_outside_the_stage_does_not_turn() {
     drag(&mut r, Vec2::new(10.0, y), Vec2::new(far, y));
     rest(&mut r);
     assert_eq!(r.s.orbit, before);
-    assert!(r.s.turn_from.is_none());
 }
 
 #[test]
@@ -372,6 +371,12 @@ impl mere_app::Gfx for Counting<'_> {
     }
     fn draw_list(&mut self, list: &mere_draw::DrawList) {
         self.inner.draw_list(list)
+    }
+    fn upload_times(&mut self, id: mere_draw::TimesId, cols: u32, rows: u32, seconds: &[f32]) {
+        self.inner.upload_times(id, cols, rows, seconds);
+    }
+    fn draw_dissolve(&mut self, dissolve: &mere_draw::Dissolve) {
+        self.inner.draw_dissolve(dissolve);
     }
     fn end(&mut self) {
         self.inner.end()
