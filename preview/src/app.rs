@@ -803,7 +803,7 @@ impl App for PreviewApp {    fn start(&mut self, gfx: &mut dyn Gfx) {
             self.state.account_menu = h.account_menu();
         }
         let moving = match (&mut self.state.orbit, self.drawn.as_ref().or(self.world.as_ref())) {
-            (Some(orbit), Some(world)) => scene::settle(orbit, world, self.state.level, seconds),
+            (Some(view), Some(world)) => scene::settle(&mut view.0.orbit, world, self.state.level, seconds),
             _ => false,
         };
         gfx.begin(self.theme.ground);
@@ -894,7 +894,7 @@ impl App for PreviewApp {    fn start(&mut self, gfx: &mut dyn Gfx) {
                     self.sided = Some(level);
                 }
             }
-            scene::draw(gfx, rect, orbit, level, MAP_IMAGE, scene::water_alpha(*view));
+            scene::draw(gfx, rect, &orbit.0.orbit, level, MAP_IMAGE, scene::water_alpha(*view));
         }
         gfx.draw_list(&list);
         self.last = list;

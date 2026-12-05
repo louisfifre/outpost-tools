@@ -4,10 +4,9 @@ use std::sync::Arc;
 use mere_app::Cursor;
 use mere_draw::{Cmd, DrawList, Weight};
 use mere_math::{Color, Rect, Vec2};
-use mere_mesh::Orbit;
 use mere_layout::{Align, Dim, Display, Edges, Insets, Justify, Margin, Position, Side, Style, Track, Tracks};
 use mere_ui::{
-    ActionLook, FieldLook, FieldOpts, Id, ImmediateRow, ListRow, PartOpts, RowOpts, ScrollOpts, SelectOpts, Slide, SplitOpts, TabLook, TabOpts, TextLook, Theme, Tone, Ui,
+    ActionLook, FieldLook, OrbitView, FieldOpts, Id, ImmediateRow, ListRow, PartOpts, RowOpts, ScrollOpts, SelectOpts, Slide, SplitOpts, TabLook, TabOpts, TextLook, Theme, Tone, Ui,
     choice_style, scroll_style, wrap_lines, GripResp, HelpText, Icon, Part, Rule, StagePlan, ValueRow,
 };
 
@@ -97,6 +96,16 @@ pub struct Grip {
     pub other: f32,
 }
 
+/// The relief's orbit view; two are equal when their cameras are, whatever drag is under way.
+#[derive(Clone, Debug)]
+pub struct Relief(pub OrbitView);
+
+impl PartialEq for Relief {
+    fn eq(&self, other: &Relief) -> bool {
+        self.0.orbit == other.0.orbit
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreviewState {
     pub panel_open: [bool; 2],
@@ -126,8 +135,7 @@ pub struct PreviewState {
     pub look: Look,
     pub carry: Option<Carry>,
     pub chosen: [BTreeSet<String>; crate::paint::MAP_VIEWS],
-    pub orbit: Option<Orbit>,
-    pub turn_from: Option<Vec2>,
+    pub orbit: Option<Relief>,
     pub cut_at: usize,
     pub cut_look: CutLook,
     pub cut_carry: Option<(Vec2, CutLook)>,
@@ -202,7 +210,6 @@ impl Default for PreviewState {
             carry: None,
             chosen: Default::default(),
             orbit: None,
-            turn_from: None,
             cut_at: 0,
             cut_look: CutLook::FRESH,
             cut_carry: None,
@@ -1246,27 +1253,8 @@ fn map_canvas(ui: &mut Ui, s: &mut PreviewState, t: &Theme, side: f32, world: &W
 }
 fn relief_canvas(ui: &mut Ui, s: &mut PreviewState, side: f32, world: &World) -> Id {
     let style = Style { w: Dim::Px(side), h: Dim::Px(side), shrink: 0.0, ..Style::default() };
-    let resp = ui.canvas("relief", style, |ui, resp| {
-        let orbit = s.orbit.get_or_insert_with(|| scene::orbit(world, None));
-        if let Some(rect) = resp.rect {
-            if let Some((notches, _)) = ui.take_wheel(resp.id) {
-                orbit.zoom(notches);
-            }
-            let pointer = ui.pointer();
-            if resp.pressed {
-                s.turn_from = pointer;
-            }
-            if let (Some(from), Some(p)) = (s.turn_from, pointer) {
-                orbit.drag(p.x - from.x, p.y - from.y, rect.h);
-                s.turn_from = Some(p);
-            }
-            if !resp.held {
-                s.turn_from = None;
-            }
-        }
-        Vec::new()
-    });
-    resp.id
+    let view = s.orbit.get_or_insert_with(|| Relief(OrbitView::new(scene::orbit(world, None))));
+    ui.orbit_view("relief", style, &mut view.0).id
 }
 
 enum Pick {
