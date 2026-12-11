@@ -1,13 +1,3 @@
-// The reference run of the page's own section code: usage
-//   node page_section.mjs <preview.html> <data-dir> <dest-dir>
-//
-// It cuts the section block (the ore rules, groundOf, orePlay), the cut's look and its drawing, and the strip out of
-// preview.html (the page itself, read as text and never edited), runs them in Node on an out folder, and writes what
-// they produced: the rules, the ground of every cut, the figures and the drawn layer of two cuts, the strip, and two
-// pictures of the cut with the look and the frame that went with them. The Rust port must find the same numbers and
-// the same bytes. Node built-ins only. The page's `fetch` is replaced by one that reads <data-dir> and nothing else,
-// so no network access is possible, and nothing is written outside <dest-dir>.
-
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -24,13 +14,11 @@ function need(found, what) {
   return found;
 }
 
-// (1) the section block: from its marker up to the comment that opens the cut's look.
 const from = need(lines.findIndex(l => l.includes('// ---------- the section: a cut through the ground')), 'the section marker');
 const to = need(lines.findIndex(l => l.includes('// The cut is looked at through a window')), 'the look marker');
 if (to <= from) throw new Error('page_section: the markers are out of order');
 const block = lines.slice(from, to);
 
-// (2) the single-line constants.
 const constants = [];
 for (const name of ['clamp', 'num']) {
   const line = lines.find(l => new RegExp(`^  const ${name} = `).test(l));
@@ -38,7 +26,6 @@ for (const name of ['clamp', 'num']) {
   constants.push(line);
 }
 
-// (3) the functions, each up to the first later line that is exactly two spaces and a brace.
 const functions = [];
 for (const name of ['hashOf', 'cutScales', 'showCutLook', 'drawCut', 'drawNav', 'showNavFrame']) {
   const start = need(lines.findIndex(l => new RegExp(`^  (async )?function ${name}\\(`).test(l)), `function ${name}`);
@@ -46,7 +33,6 @@ for (const name of ['hashOf', 'cutScales', 'showCutLook', 'drawCut', 'drawNav', 
   functions.push(...lines.slice(start, end + 1));
 }
 
-// What the page's elements and canvases are, as far as these functions touch them. The drawing calls are captured.
 const prelude = `
 let world = null, view = 'section';
 const devicePixelRatio = 1;
@@ -155,7 +141,6 @@ d_out.cases = {
 return d_out;
 `;
 
-// The page's fetch is shadowed: only files of the data folder, by their name, and nothing from the network.
 function localFetch(url) {
   const file = path.join(dataDir, path.basename(String(url)));
   if (!fs.existsSync(file)) return Promise.resolve({ ok: false });

@@ -75,7 +75,7 @@ pub fn key_of(dir: &Path) -> String {
     dir.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()
 }
 
-/// A JSON file's text without the byte-order mark some Windows tools put first.
+/// Some Windows tools put a byte-order mark first.
 fn read_json(file: &Path) -> Option<Json> {
     let text = std::fs::read_to_string(file).ok()?;
     Json::parse(text.trim_start_matches('\u{feff}')).ok()

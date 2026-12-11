@@ -1,12 +1,3 @@
-// The reference run of the page's own paint(): usage
-//   node page_paint.mjs <preview.html> <data-dir> <dest-dir>
-//
-// It cuts the colour functions, the measuring and the painting out of preview.html (the page itself, read as
-// text and never edited), runs them on an out folder, and writes what paint() produced as raw RGBA, one file
-// per case, plus meta.json with the numbers the Rust port must also find. Node built-ins only. The page's
-// `fetch` is replaced by one that reads <data-dir> and nothing else, so no network access is possible, and
-// nothing is written outside <dest-dir>.
-
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -23,13 +14,11 @@ function need(found, what) {
   return found;
 }
 
-// (1) the colours, up to the start of the data section.
 const from = need(lines.findIndex(l => l.includes('// ---------- colours ----------')), 'the colours marker');
 const to = need(lines.findIndex(l => l.includes('// ---------- the data and what we measure on it ----------')), 'the data marker');
 if (to <= from) throw new Error('page_paint: the markers are out of order');
 const colours = lines.slice(from, to);
 
-// (2) the single-line constants.
 const constants = [];
 for (const name of ['heightSteps', 'seaDepths', 'clamp']) {
   const line = lines.find(l => new RegExp(`^  const ${name} = `).test(l));
@@ -37,7 +26,6 @@ for (const name of ['heightSteps', 'seaDepths', 'clamp']) {
   constants.push(line);
 }
 
-// (3) the functions, each up to the first later line that is exactly two spaces and a brace.
 const functions = [];
 for (const name of ['zones', 'steepness', 'measure', 'listOf', 'structureList', 'bands', 'paint', 'loadStructures']) {
   const start = need(lines.findIndex(l => new RegExp(`^  (async )?function ${name}\\(`).test(l)), `function ${name}`);
@@ -102,7 +90,6 @@ return {
 };
 `;
 
-// The page's fetch is shadowed: only files of the data folder, by their name, and nothing from the network.
 function localFetch(url) {
   const file = path.join(dataDir, path.basename(String(url)));
   if (!fs.existsSync(file)) return Promise.resolve({ ok: false });

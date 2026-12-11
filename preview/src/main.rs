@@ -63,7 +63,7 @@ fn apply_view(state: &mut PreviewState, key: &str) {
 
 const TMP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/tmp");
 
-/// A canonical path in the plain form PowerShell and the generator take (without the `\\?\` prefix).
+/// PowerShell and the generator take a path without the `\\?\` prefix.
 fn plain(p: &Path) -> PathBuf {
     let s = p.to_string_lossy();
     PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s).to_string())
@@ -83,7 +83,7 @@ fn lexical(p: &Path) -> PathBuf {
     out
 }
 
-/// Whether `inside` is strictly under `outside`; Windows paths are case-insensitive.
+/// Windows paths are case-insensitive.
 fn under(inside: &Path, outside: &Path) -> bool {
     let (a, b) = (inside.to_string_lossy().to_lowercase(), outside.to_string_lossy().to_lowercase());
     a.len() > b.len() && a.starts_with(&b) && matches!(a.as_bytes()[b.len()], b'\\' | b'/')

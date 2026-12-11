@@ -1,12 +1,3 @@
-// The reference run of the page's own figures, lists and history: usage
-//   node page_figures.mjs <preview.html> <data-dir> <dest-dir>
-//
-// It cuts measure(), the lists, showFigures(), remember(), showHistory() and what they use out of preview.html
-// (the page itself, read as text and never edited), runs them on an out folder with a few stubs for the DOM, and
-// writes what they produced to <dest-dir>/meta.json for the Rust port to be held against. Node built-ins only. The
-// page's `fetch` is replaced by one that reads <data-dir> and nothing else, so no network access is possible, and
-// nothing is written outside <dest-dir>.
-
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -23,18 +14,15 @@ function need(found, what) {
   return found;
 }
 
-// (1) the colours, up to the start of the data section (the same cut as page_paint's).
 const from = need(lines.findIndex(l => l.includes('// ---------- colours ----------')), 'the colours marker');
 const to = need(lines.findIndex(l => l.includes('// ---------- the data and what we measure on it ----------')), 'the data marker');
 if (to <= from) throw new Error('page_figures: the markers are out of order');
 const colours = lines.slice(from, to);
 
-// (2) the text object: from its opening line to the first later line that is exactly two spaces and `};`.
 const textStart = need(lines.findIndex(l => l === '  const text = {'), 'the text object');
 const textEnd = need(lines.findIndex((l, i) => i > textStart && l === '  };'), 'the end of the text object');
 const textObject = lines.slice(textStart, textEnd + 1);
 
-// (3) the single-line constants.
 const constants = [];
 for (const name of ['num', 'percent', 'blocks', 'heightSteps', 'seaDepths', 'clamp']) {
   const line = lines.find(l => new RegExp(`^  const ${name} = `).test(l));
@@ -42,7 +30,6 @@ for (const name of ['num', 'percent', 'blocks', 'heightSteps', 'seaDepths', 'cla
   constants.push(line);
 }
 
-// (4) the functions, each up to the first later line that is exactly two spaces and a brace.
 const functions = [];
 for (const name of ['zones', 'steepness', 'measure', 'listOf', 'structureList', 'bands', 'loadStructures', 'showFigures', 'remember', 'showHistory', 'changes']) {
   const start = need(lines.findIndex(l => new RegExp(`^  (async )?function ${name}\\(`).test(l)), `function ${name}`);
@@ -50,7 +37,6 @@ for (const name of ['zones', 'steepness', 'measure', 'listOf', 'structureList', 
   functions.push(...lines.slice(start, end + 1));
 }
 
-// (5) runsHere is an arrow function: from its line to the first later line that is exactly `  };`.
 const runsStart = need(lines.findIndex(l => l.startsWith('  const runsHere = ')), 'const runsHere');
 const runsEnd = need(lines.findIndex((l, i) => i > runsStart && l === '  };'), 'the end of const runsHere');
 const runsHere = lines.slice(runsStart, runsEnd + 1);
@@ -136,7 +122,6 @@ for (const p of [null, 0, 2]) {
 return out;
 `;
 
-// The page's fetch is shadowed: only files of the data folder, by their name, and nothing from the network.
 function localFetch(url) {
   const file = path.join(dataDir, path.basename(String(url)));
   if (!fs.existsSync(file)) return Promise.resolve({ ok: false });

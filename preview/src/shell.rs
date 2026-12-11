@@ -96,7 +96,6 @@ pub struct Grip {
     pub other: f32,
 }
 
-/// The relief's orbit view; two are equal when their cameras are, whatever drag is under way.
 #[derive(Clone, Debug)]
 pub struct Relief(pub OrbitView);
 
