@@ -1,5 +1,3 @@
-// https://docs.modrinth.com/api/
-
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     fmt,
@@ -133,7 +131,6 @@ pub fn runs(client: Side, server: Side) -> Runs {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Mod {
-    // A search hit calls it project_id, the project list id.
     #[serde(alias = "project_id")]
     pub id: String,
     pub slug: String,
@@ -146,7 +143,6 @@ pub struct Mod {
     pub downloads: u64,
     pub client_side: Side,
     pub server_side: Side,
-    // Only a search hit has it: the id of the project's newest version.
     #[serde(default)]
     pub latest_version: Option<String>,
 }
@@ -461,8 +457,7 @@ impl<H: Http> Modrinth<H> {
             let state = match (current.get(key), latest.get(key)) {
                 (None, _) => UpdateState::Unknown,
                 (Some(current), None) => UpdateState::NoVersionForGame { current: current.clone() },
-                // The endpoint offers the newest of any kind. A mod installed as a release is only moved to a
-                // release: a beta or an alpha is offered to a mod that is already one.
+                // Modrinth offers the newest version of any kind: a mod installed as a release only moves to a release.
                 (Some(current), Some(latest))
                     if current.version_type == VersionType::Release && latest.version_type != VersionType::Release =>
                 {

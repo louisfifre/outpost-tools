@@ -236,7 +236,6 @@ fn place(mods: &Path, name: &str, bytes: &[u8]) -> Done<()> {
     })
 }
 
-// A move that also crosses disks, where a plain rename cannot.
 fn relocate(from: &Path, to: &Path) -> std::io::Result<()> {
     if fs::rename(from, to).is_ok() {
         return Ok(());

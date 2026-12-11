@@ -15,8 +15,6 @@ required-features = ["window"]
 
 [features]
 default = ["window"]
-# The window of the page (tao and wry). native takes this package as a library without them: it draws
-# its own window.
 window = ["dep:tao", "dep:wry"]
 
 [dependencies]

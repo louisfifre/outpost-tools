@@ -1,6 +1,3 @@
-// https://github.com/bs-community/skinview3d
-// https://minecraft.wiki/w/Skin
-
 pub const SKIN_SIZE: f32 = 64.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

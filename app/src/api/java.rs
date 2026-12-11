@@ -10,7 +10,6 @@ use sha2::{Digest, Sha256};
 
 pub const MIN_MAJOR: u32 = 25;
 const JAVA_EXE: &str = "java.exe";
-// The official launcher keeps its Java at runtime\java-runtime-delta\windows-x64\java-runtime-delta\bin.
 const SCAN_DEPTH: u32 = 4;
 const STAGING: &str = ".partial";
 const ASIDE: &str = ".previous";
@@ -42,7 +41,6 @@ pub struct Locations {
 }
 
 impl Locations {
-    // The registry's user-level JAVA_HOME is not read: programs opened after it is set see it in their environment.
     pub fn from_env(root: &Path) -> Locations {
         let var = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
         let join = |base: Option<PathBuf>, rest: &[&str]| base.map(|b| rest.iter().fold(b, |acc, part| acc.join(part)));
@@ -85,7 +83,6 @@ pub fn find_all(locations: &Locations) -> Vec<JavaInstall> {
         add(home, JavaSource::JavaHome);
     }
     for dir in &locations.path_dirs {
-        // A java.exe on the PATH is often a link into its home: follow it.
         let Some(real) = dir.join(JAVA_EXE).canonicalize().ok().map(strip_verbatim) else { continue };
         if let Some(home) = real.parent().and_then(Path::parent) {
             add(home, JavaSource::Path);

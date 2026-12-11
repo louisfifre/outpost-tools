@@ -172,7 +172,6 @@ fn fetch_json(fetch: &dyn Fetch, url: &str) -> Result<Value, SkinError> {
     serde_json::from_slice(&bytes).map_err(|e| SkinError::BadData(e.to_string()))
 }
 
-// https://minecraft.wiki/w/Mojang_API
 fn parse_profile(profile: &Value, uuid: String) -> Result<Profile, SkinError> {
     let name = profile["name"].as_str().ok_or_else(|| SkinError::BadData("no name in the profile".into()))?;
     let textures = profile["properties"]
