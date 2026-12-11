@@ -1,4 +1,3 @@
-// https://minecraft.wiki/w/Skin
 use preview::Pixels;
 use serde_json::Value;
 

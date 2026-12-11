@@ -14,10 +14,8 @@ name = "outpost-tools"
 path = "src/main.rs"
 
 [dependencies]
-# The api and the system side of the page's launcher, as a library, without its window (tao and wry).
 launcher = { path = "../app", default-features = false }
 serde_json = "1"
-# The toolkit, pinned by tag.
 mere-app = { git = "https://github.com/louisfifre/mere-ui", tag = "v0.24.0" }
 mere-draw = { git = "https://github.com/louisfifre/mere-ui", tag = "v0.24.0" }
 mere-log = { git = "https://github.com/louisfifre/mere-ui", tag = "v0.24.0" }
@@ -26,7 +24,6 @@ mere-layout = { git = "https://github.com/louisfifre/mere-ui", tag = "v0.24.0" }
 mere-ui = { git = "https://github.com/louisfifre/mere-ui", tag = "v0.24.0" }
 mere-win32 = { git = "https://github.com/louisfifre/mere-ui", tag = "v0.24.0" }
 mere-png = { git = "https://github.com/louisfifre/mere-ui", tag = "v0.24.0" }
-# The world preview's window, from this repository.
 preview = { path = "../preview" }
 
 [profile.release]
